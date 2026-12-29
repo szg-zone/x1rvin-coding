@@ -1,0 +1,3083 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code &amp; Web &middot; Shader Lab &middot; Sharvin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #06070a;
+      --ink: #eef1f4;
+      --muted: #8d96a5;
+      --dim: rgba(238, 241, 244, 0.34);
+      --line: rgba(238, 241, 244, 0.11);
+      --line-strong: rgba(238, 241, 244, 0.24);
+      --accent: #c6ff3d;
+      --accent2: #6ee7ff;
+      --display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --dock-h: 72px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      background: var(--bg);
+      color: var(--ink);
+      color-scheme: dark;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(238, 241, 244, 0.22) transparent;
+      overflow-x: hidden;
+    }
+
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--display);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* Thin styled dark scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(238, 241, 244, 0.18);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(238, 241, 244, 0.36);
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; }
+    button:focus-visible, a:focus-visible, input:focus-visible {
+      outline: 1.5px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    ::selection {
+      background: var(--accent);
+      color: #06070a;
+    }
+
+    /* ============================================================
+       FULL-BLEED THREE.JS SHADER STAGE & FALLBACK
+       ============================================================ */
+    #gl-stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .webgl-fallback {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      background:
+        radial-gradient(62% 54% at 78% 28%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 72%),
+        radial-gradient(56% 52% at 68% 76%, color-mix(in srgb, var(--accent2) 22%, transparent), transparent 74%),
+        radial-gradient(90% 90% at 20% 20%, rgba(18, 22, 30, 0.85), var(--bg) 75%);
+    }
+    body.no-webgl .webgl-fallback { opacity: 1; }
+    body.no-webgl #gl-stage { display: none; }
+
+    /* Asymmetric directional scrim so editorial typography stays razor-sharp
+       while the live GPU shader breathes openly across the right half */
+    .stage-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, rgba(6, 7, 10, 0.86) 0%, rgba(6, 7, 10, 0.62) 44%, rgba(6, 7, 10, 0.14) 76%, rgba(6, 7, 10, 0.06) 100%),
+        linear-gradient(180deg, rgba(6, 7, 10, 0.62) 0%, rgba(6, 7, 10, 0) 14%, rgba(6, 7, 10, 0) 82%, rgba(6, 7, 10, 0.72) 100%);
+    }
+
+    /* Subtle expanding ring feedback on empty-stage clicks */
+    .ripple-ring {
+      position: fixed;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1px solid var(--accent);
+      pointer-events: none;
+      z-index: 2;
+      transform: translate(-50%, -50%) scale(0.4);
+      opacity: 0.9;
+    }
+
+    /* ============================================================
+       MINIMAL FLOATING TOPBAR (matches graphic-design.html)
+       ============================================================ */
+    .topbar {
+      position: fixed;
+      inset: 0 0 auto 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1.25rem 1.75rem;
+      pointer-events: none;
+    }
+    .topbar > * { pointer-events: auto; }
+    .brand-mark {
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: -0.02em;
+      transition: color 0.2s ease;
+    }
+    .brand-mark:hover { color: var(--accent); }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .top-actions button, .top-actions a {
+      background: none;
+      border: 0;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      min-height: 36px;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      transition: color 0.2s ease;
+    }
+    .top-actions button:hover, .top-actions a:hover { color: var(--ink); }
+
+    /* Quiet ambient live telemetry in bottom-right corner (desktop only) */
+    .shader-readout {
+      position: fixed;
+      right: 1.75rem;
+      bottom: 1.8rem;
+      z-index: 12;
+      pointer-events: none;
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgba(238, 241, 244, 0.48);
+      text-align: right;
+      line-height: 1.55;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+    }
+    .shader-readout .swatch-pair {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-bottom: 2px;
+    }
+    .swatch-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      display: inline-block;
+      transition: background-color 0.35s ease;
+    }
+    .swatch-dot.a { background: var(--accent); }
+    .swatch-dot.b { background: var(--accent2); }
+    #readout-scars.is-frozen {
+      color: var(--accent);
+    }
+
+    /* ============================================================
+       MAIN ASYMMETRIC EDITORIAL INDEX
+       ============================================================ */
+    .page-shell {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      padding: clamp(5.8rem, 11vh, 8.2rem) clamp(1.25rem, 4.5vw, 4rem) 9rem;
+    }
+
+    .editorial-col {
+      width: 100%;
+      max-width: 880px;
+    }
+
+    /* Giant kinetic hero masthead */
+    .hero {
+      padding-bottom: clamp(2rem, 4.5vw, 3.5rem);
+    }
+
+    .hero-eyebrow {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 1.1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      transition: color 0.35s ease;
+    }
+    .hero-eyebrow::before {
+      content: "";
+      width: 18px;
+      height: 1px;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    .hero h1 {
+      font-family: var(--display);
+      font-size: clamp(3.15rem, 7.6vw, 6.75rem);
+      font-weight: 700;
+      line-height: 0.9;
+      letter-spacing: -0.048em;
+      text-transform: uppercase;
+      color: var(--ink);
+    }
+    .hero h1 .line-wrap {
+      overflow: hidden;
+      display: block;
+    }
+
+    .hero-sub {
+      margin-top: 1.35rem;
+      max-width: 44ch;
+      font-size: clamp(0.95rem, 1.3vw, 1.08rem);
+      line-height: 1.55;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    /* Sleek inline filter + search hairline strip */
+    .control-strip {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.9rem 1.5rem;
+      padding: 1.15rem 0 0.95rem;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(6, 7, 10, 0.9) 0%, rgba(6, 7, 10, 0.72) 80%, rgba(6, 7, 10, 0) 100%);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .filter-tabs {
+      display: flex;
+      align-items: center;
+      gap: 1.35rem;
+    }
+
+    .filter-btn {
+      position: relative;
+      background: none;
+      border: 0;
+      padding: 0.35rem 0;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.4rem;
+      font-family: var(--display);
+      font-size: 0.9rem;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--muted);
+      transition: color 0.2s ease;
+    }
+    .filter-btn:hover { color: var(--ink); }
+    .filter-btn.active { color: var(--ink); }
+    .filter-btn .count {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      font-weight: 400;
+      color: var(--dim);
+      font-variant-numeric: tabular-nums;
+      transition: color 0.2s ease;
+    }
+    .filter-btn.active .count { color: var(--accent); }
+    .filter-btn::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -0.96rem;
+      height: 1.5px;
+      background: var(--accent);
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.35s ease;
+    }
+    .filter-btn.active::after { transform: scaleX(1); }
+
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      min-width: 210px;
+      border-bottom: 1px solid transparent;
+      padding-bottom: 2px;
+      transition: border-color 0.2s ease;
+    }
+    .search-wrap:focus-within {
+      border-bottom-color: var(--accent);
+    }
+    .search-wrap svg {
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .search-input {
+      width: 100%;
+      background: transparent;
+      border: 0;
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.01em;
+      padding: 0.32rem 0;
+      outline: none;
+    }
+    .search-input::placeholder { color: rgba(141, 150, 165, 0.72); }
+    .search-kbd {
+      font-family: var(--mono);
+      font-size: 0.66rem;
+      color: var(--muted);
+      border: 1px solid var(--line-strong);
+      border-radius: 3px;
+      padding: 1px 5px;
+      line-height: 1.3;
+      flex-shrink: 0;
+      pointer-events: none;
+    }
+    .search-clear {
+      display: none;
+      background: none;
+      border: 0;
+      color: var(--muted);
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      padding: 0 2px;
+      line-height: 1;
+    }
+    .search-clear:hover { color: var(--ink); }
+    .search-wrap.has-value .search-clear { display: inline-flex; }
+    .search-wrap.has-value .search-kbd { display: none; }
+
+    /* ============================================================
+       KINETIC TYPOGRAPHIC PROJECT INDEX
+       ============================================================ */
+    .project-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .project-list.is-dimming .proj-row {
+      opacity: 0.24;
+    }
+    .project-list.is-dimming .proj-row.is-active,
+    .project-list.is-dimming .proj-row:hover,
+    .project-list.is-dimming .proj-row:focus-visible {
+      opacity: 1;
+    }
+
+    .proj-item {
+      border-bottom: 1px solid var(--line);
+      position: relative;
+    }
+
+    .proj-row {
+      width: 100%;
+      background: transparent;
+      border: 0;
+      text-align: left;
+      cursor: pointer;
+      display: grid;
+      grid-template-columns: 3.4rem minmax(0, 1fr) auto;
+      align-items: baseline;
+      gap: 0.45rem 1.25rem;
+      padding: clamp(0.95rem, 1.8vw, 1.38rem) 0.15rem;
+      transition: opacity 0.26s ease;
+      position: relative;
+    }
+
+    .proj-row::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 1px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2) 60%, transparent);
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+
+    .proj-row:hover::before,
+    .proj-row:focus-visible::before,
+    .proj-row.is-active::before {
+      transform: scaleX(1);
+    }
+
+    .proj-idx {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      font-weight: 400;
+      color: rgba(141, 150, 165, 0.56);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.48rem;
+      transition: color 0.22s ease;
+    }
+    .scar-pip {
+      width: 4px;
+      height: 4px;
+      flex-shrink: 0;
+      opacity: 0.38;
+      background: currentColor;
+      transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.22s ease;
+    }
+    .scar-pip[data-scar="0"] { border-radius: 999px; }
+    .scar-pip[data-scar="1"] { border-radius: 999px; background: transparent; border: 1px solid currentColor; width: 5px; height: 5px; }
+    .scar-pip[data-scar="2"] { border-radius: 0; transform: rotate(45deg); }
+    .scar-pip[data-scar="3"] { border-radius: 1px; width: 6px; height: 2px; }
+    .proj-row:hover .proj-idx,
+    .proj-row.is-active .proj-idx {
+      color: var(--accent);
+    }
+    .proj-row:hover .scar-pip,
+    .proj-row.is-active .scar-pip {
+      opacity: 1;
+      transform: scale(1.3);
+    }
+    .proj-row:hover .scar-pip[data-scar="2"],
+    .proj-row.is-active .scar-pip[data-scar="2"] {
+      transform: rotate(45deg) scale(1.3);
+    }
+
+    .proj-title {
+      font-family: var(--display);
+      font-size: clamp(1.5rem, 3.05vw, 2.75rem);
+      font-weight: 600;
+      line-height: 1.04;
+      letter-spacing: -0.032em;
+      color: rgba(238, 241, 244, 0.8);
+      transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1), color 0.22s ease;
+      overflow-wrap: break-word;
+    }
+    .proj-row:hover .proj-title,
+    .proj-row.is-active .proj-title {
+      color: #ffffff;
+      transform: translateX(12px);
+    }
+
+    .proj-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.85rem;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .proj-tag {
+      font-family: var(--mono);
+      font-size: 0.66rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(141, 150, 165, 0.62);
+      transition: color 0.22s ease;
+    }
+    .proj-row:hover .proj-tag,
+    .proj-row.is-active .proj-tag {
+      color: var(--accent2);
+    }
+
+    .proj-arrow {
+      font-family: var(--mono);
+      font-size: 0.86rem;
+      color: var(--dim);
+      transform: translate(0, 0);
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), color 0.22s ease;
+    }
+    .proj-row:hover .proj-arrow,
+    .proj-row.is-active .proj-arrow {
+      color: var(--accent);
+      transform: translate(3px, -3px);
+    }
+
+    .empty-state {
+      padding: 4.5rem 0;
+      border-bottom: 1px solid var(--line);
+      display: none;
+    }
+    .empty-state.show { display: block; }
+    .empty-state p {
+      font-size: 1.1rem;
+      color: var(--muted);
+      margin-bottom: 1.1rem;
+    }
+    .empty-state button {
+      background: transparent;
+      border: 1px solid var(--line-strong);
+      color: var(--ink);
+      padding: 0.55rem 1.05rem;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      cursor: pointer;
+      transition: border-color 0.2s ease, color 0.2s ease;
+    }
+    .empty-state button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* ============================================================
+       FLOATING BOTTOM DOCK (MAX 4 CONTROLS: Fluid/Mesh/Particles/Bands)
+       ============================================================ */
+    .dock {
+      position: fixed;
+      left: 50%;
+      bottom: 1.35rem;
+      transform: translateX(-50%);
+      z-index: 45;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px;
+      border-radius: 999px;
+      background: rgba(12, 14, 19, 0.84);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+    }
+
+    .dock button {
+      min-height: 36px;
+      padding: 0 0.95rem;
+      border-radius: 999px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--display);
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      transition: background 0.2s ease, color 0.2s ease;
+      white-space: nowrap;
+    }
+    .dock button:hover { color: var(--ink); }
+    .dock button.active {
+      background: var(--ink);
+      color: #06070a;
+    }
+    .dock button .mode-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 0;
+      transform: scale(0.4);
+      transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.35s ease;
+    }
+    .dock button.active .mode-dot {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* ============================================================
+       MINIMAL EDITORIAL PROJECT SPEC DRAWER (RIGHT SLIDE-IN)
+       ============================================================ */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(4, 5, 8, 0.62);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease;
+    }
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 65;
+      width: min(520px, 100vw);
+      background: rgba(7, 9, 13, 0.94);
+      border-left: 1px solid var(--line);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      pointer-events: none;
+      overflow-y: auto;
+    }
+    .drawer.open {
+      pointer-events: auto;
+    }
+
+    .drawer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1.25rem 1.75rem;
+      border-bottom: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+    .drawer-counter {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+    }
+    .drawer-counter .d-cat {
+      color: var(--accent);
+    }
+    .drawer-close {
+      background: none;
+      border: 0;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      min-height: 36px;
+      padding: 0 0.25rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      transition: color 0.2s ease;
+    }
+    .drawer-close:hover { color: var(--ink); }
+
+    .drawer-body {
+      padding: 1.75rem;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1.45rem;
+    }
+
+    .drawer-poster {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 11;
+      border: 1px solid var(--line);
+      background: #06070a;
+      overflow: hidden;
+    }
+    .drawer-poster canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .drawer-poster-tag {
+      position: absolute;
+      left: 0.8rem;
+      bottom: 0.7rem;
+      font-family: var(--mono);
+      font-size: 0.64rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(238, 241, 244, 0.72);
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+    }
+
+    .drawer-title {
+      font-family: var(--display);
+      font-size: clamp(2rem, 4.2vw, 3rem);
+      font-weight: 700;
+      line-height: 0.96;
+      letter-spacing: -0.04em;
+      color: var(--ink);
+    }
+
+    .drawer-desc {
+      font-size: 0.98rem;
+      line-height: 1.62;
+      color: rgba(238, 241, 244, 0.76);
+      max-width: 44ch;
+    }
+
+    .drawer-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.75rem;
+      padding: 0.95rem 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 0.72rem;
+    }
+    .drawer-meta-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .drawer-meta-label {
+      color: var(--dim);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-size: 0.62rem;
+    }
+    .drawer-meta-val {
+      color: var(--ink);
+    }
+
+    .drawer-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin-top: 0.25rem;
+    }
+
+    .btn-primary, .btn-ghost {
+      min-height: 44px;
+      padding: 0 1.25rem;
+      border-radius: 999px;
+      font-family: var(--display);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      transition: transform 0.18s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #06070a;
+      border: 1px solid var(--accent);
+    }
+    .btn-primary:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink);
+      border: 1px solid var(--line-strong);
+    }
+    .btn-ghost:hover {
+      border-color: var(--ink);
+    }
+
+    .drawer-nav {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-top: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+    .drawer-nav button {
+      background: transparent;
+      border: 0;
+      padding: 1.05rem 1.4rem;
+      cursor: pointer;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 0.28rem;
+      transition: background-color 0.2s ease;
+      min-width: 0;
+    }
+    .drawer-nav button:last-child {
+      text-align: right;
+      border-left: 1px solid var(--line);
+      align-items: flex-end;
+    }
+    .drawer-nav button:hover {
+      background: rgba(238, 241, 244, 0.045);
+    }
+    .drawer-nav .dn-dir {
+      font-family: var(--mono);
+      font-size: 0.64rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .drawer-nav .dn-title {
+      font-family: var(--display);
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    /* ============================================================
+       TOAST FEEDBACK
+       ============================================================ */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 5.2rem;
+      transform: translate(-50%, 10px);
+      z-index: 80;
+      padding: 0.52rem 1rem;
+      border-radius: 999px;
+      background: var(--ink);
+      color: #06070a;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    /* ============================================================
+       INFO MODAL (matches graphic-design.html minimalism)
+       ============================================================ */
+    .info-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 75;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      background: rgba(4, 5, 8, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .info-modal.open { display: flex; }
+    .info-card {
+      max-width: 460px;
+      width: 100%;
+      padding: 2rem;
+      background: #0b0d12;
+      border: 1px solid var(--line);
+    }
+    .info-card h2 {
+      font-family: var(--display);
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      margin-bottom: 0.75rem;
+    }
+    .info-card p {
+      font-size: 0.9rem;
+      line-height: 1.62;
+      color: var(--muted);
+      margin-bottom: 1.15rem;
+    }
+    .info-keys {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 0.45rem 1rem;
+      margin-bottom: 1.5rem;
+      padding-top: 0.9rem;
+      border-top: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .info-keys kbd {
+      color: var(--ink);
+      border: 1px solid var(--line-strong);
+      border-radius: 3px;
+      padding: 1px 6px;
+      font-size: 0.68rem;
+      justify-self: start;
+    }
+
+    /* ============================================================
+       RESPONSIVE
+       ============================================================ */
+    @media (max-width: 1080px) {
+      .shader-readout { display: none; }
+      .stage-scrim {
+        background:
+          linear-gradient(90deg, rgba(6, 7, 10, 0.86) 0%, rgba(6, 7, 10, 0.58) 68%, rgba(6, 7, 10, 0.34) 100%),
+          linear-gradient(180deg, rgba(6, 7, 10, 0.55) 0%, rgba(6, 7, 10, 0) 14%, rgba(6, 7, 10, 0) 80%, rgba(6, 7, 10, 0.76) 100%);
+      }
+    }
+
+    @media (max-width: 680px) {
+      .topbar { padding: 1rem 1.15rem; }
+      .page-shell { padding: 5.2rem 1.15rem 7.5rem; }
+      .control-strip {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.7rem;
+      }
+      .filter-tabs { gap: 1.1rem; }
+      .filter-btn::after { bottom: -0.45rem; }
+      .search-wrap {
+        width: 100%;
+        min-width: 0;
+        border-bottom-color: var(--line);
+      }
+      .proj-row {
+        grid-template-columns: 2.55rem minmax(0, 1fr) auto;
+        gap: 0.35rem 0.65rem;
+        padding: 0.92rem 0;
+      }
+      .proj-title { font-size: 1.38rem; }
+      .proj-row:hover .proj-title,
+      .proj-row.is-active .proj-title {
+        transform: translateX(4px);
+      }
+      .proj-meta { gap: 0.45rem; }
+      .proj-tag { font-size: 0.62rem; }
+      .dock {
+        bottom: 1rem;
+        max-width: calc(100vw - 1.5rem);
+      }
+      .dock button {
+        padding: 0 0.72rem;
+        font-size: 0.74rem;
+        min-height: 34px;
+      }
+      .drawer-top, .drawer-body { padding: 1.25rem; }
+      .drawer-nav button { padding: 0.9rem 1.15rem; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-bleed live WebGL shader stage + graceful fallback -->
+  <canvas id="gl-stage" aria-hidden="true"></canvas>
+  <div class="webgl-fallback" aria-hidden="true"></div>
+  <div class="stage-scrim" aria-hidden="true"></div>
+
+  <!-- Minimal floating topbar matching graphic-design.html -->
+  <header class="topbar">
+    <a class="brand-mark" href="https://szg-zone.github.io/x1rvin/#index">Sharvin</a>
+    <div class="top-actions">
+      <a href="https://szg-zone.github.io/x1rvin/#index">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        Back
+      </a>
+      <button type="button" id="info-btn">Info</button>
+    </div>
+  </header>
+
+  <!-- Quiet bottom-right shader telemetry -->
+  <div class="shader-readout" aria-hidden="true">
+    <span class="swatch-pair">
+      <span class="swatch-dot a"></span>
+      <span class="swatch-dot b"></span>
+      <span id="readout-mode">Fluid · GLSL</span>
+    </span>
+    <span id="readout-seed">SEED 0xA94C21</span>
+    <span id="readout-scars">SCARS 0 / 6</span>
+    <span id="readout-coords">0.50 / 0.50</span>
+  </div>
+
+  <!-- Main asymmetric kinetic typographic index -->
+  <main class="page-shell">
+    <div class="editorial-col">
+      <section class="hero" aria-label="Introduction">
+        <div class="hero-eyebrow" id="hero-eyebrow">Shader Kernel Lab &middot; 52 Builds</div>
+        <h1 id="hero-title">Code &amp;<br>Web Lab</h1>
+        <p class="hero-sub">Apps, creative-coding experiments, desktop tools, and interactive Irish concept websites over a live WebGL canvas. Hover any row to imprint a decaying shader scar; open one to freeze the field.</p>
+      </section>
+
+      <div class="control-strip" role="region" aria-label="Filter and search projects">
+        <div class="filter-tabs" role="tablist" aria-label="Project category">
+          <button type="button" class="filter-btn active" role="tab" aria-selected="true" data-filter="all">
+            All <span class="count" id="count-all">52</span>
+          </button>
+          <button type="button" class="filter-btn" role="tab" aria-selected="false" data-filter="code">
+            Code <span class="count" id="count-code">20</span>
+          </button>
+          <button type="button" class="filter-btn" role="tab" aria-selected="false" data-filter="web">
+            Web <span class="count" id="count-web">32</span>
+          </button>
+        </div>
+
+        <label class="search-wrap" id="search-wrap" aria-label="Search projects">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" id="search-input" class="search-input" placeholder="Search builds…" autocomplete="off" spellcheck="false" aria-label="Search projects">
+          <button type="button" class="search-clear" id="search-clear" aria-label="Clear search">&times;</button>
+          <span class="search-kbd" aria-hidden="true">/</span>
+        </label>
+      </div>
+
+      <ul class="project-list" id="project-list" aria-label="Coding projects and website concepts"></ul>
+
+      <div class="empty-state" id="empty-state">
+        <p id="empty-msg">No builds match that search.</p>
+        <button type="button" id="empty-reset">Reset filter</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Floating bottom dock: strictly 4 visualizer modes -->
+  <nav class="dock" role="toolbar" aria-label="Shader visualizer mode">
+    <button type="button" class="active" data-mode="fluid" aria-pressed="true"><span class="mode-dot" aria-hidden="true"></span>Fluid</button>
+    <button type="button" data-mode="mesh" aria-pressed="false"><span class="mode-dot" aria-hidden="true"></span>Mesh</button>
+    <button type="button" data-mode="particles" aria-pressed="false"><span class="mode-dot" aria-hidden="true"></span>Particles</button>
+    <button type="button" data-mode="bands" aria-pressed="false"><span class="mode-dot" aria-hidden="true"></span>Bands</button>
+  </nav>
+
+  <!-- Minimal right slide-in Project Spec Drawer -->
+  <div class="drawer-backdrop" id="drawer-backdrop" aria-hidden="true"></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
+    <div class="drawer-top">
+      <div class="drawer-counter">
+        <span id="drawer-num">01 / 52</span>
+        <span class="d-cat" id="drawer-cat">Code</span>
+      </div>
+      <button type="button" class="drawer-close" id="drawer-close" aria-label="Close project drawer">
+        Close <span>Esc</span>
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="drawer-poster" id="drawer-poster">
+        <canvas id="drawer-canvas"></canvas>
+        <span class="drawer-poster-tag" id="drawer-art-label">Generative plate</span>
+      </div>
+
+      <h2 class="drawer-title" id="drawer-title">Project Title</h2>
+      <p class="drawer-desc" id="drawer-desc"></p>
+
+      <div class="drawer-meta">
+        <div class="drawer-meta-cell">
+          <span class="drawer-meta-label">Source</span>
+          <span class="drawer-meta-val" id="drawer-via">Live site</span>
+        </div>
+        <div class="drawer-meta-cell">
+          <span class="drawer-meta-label">Kernel Seed</span>
+          <span class="drawer-meta-val" id="drawer-seed">0x000000</span>
+        </div>
+        <div class="drawer-meta-cell">
+          <span class="drawer-meta-label">Art Engine</span>
+          <span class="drawer-meta-val" id="drawer-engine">Waveform</span>
+        </div>
+        <div class="drawer-meta-cell">
+          <span class="drawer-meta-label">Scar Class</span>
+          <span class="drawer-meta-val" id="drawer-scar">Fluid Wake</span>
+        </div>
+      </div>
+
+      <div class="drawer-actions">
+        <a class="btn-primary" id="drawer-open" href="#" target="_blank" rel="noopener">
+          Open project
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
+        </a>
+        <button type="button" class="btn-ghost" id="drawer-copy">Copy URL</button>
+      </div>
+    </div>
+
+    <div class="drawer-nav">
+      <button type="button" id="drawer-prev">
+        <span class="dn-dir">&larr; Prev</span>
+        <span class="dn-title" id="drawer-prev-title">&mdash;</span>
+      </button>
+      <button type="button" id="drawer-next">
+        <span class="dn-dir">Next &rarr;</span>
+        <span class="dn-title" id="drawer-next-title">&mdash;</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Minimal Info Modal -->
+  <div class="info-modal" id="info-modal" role="dialog" aria-modal="true" aria-labelledby="info-title" aria-hidden="true">
+    <div class="info-card">
+      <h2 id="info-title">Procedural Shader Kernel Lab</h2>
+      <p>Every project in this index imprints a decaying GLSL memory scar directly into the live GPU field at its row position — shifting palette, frequency, and geometry across four physical signatures: Fluid Wake, Harmonic Ring, Topology Ridge, and Phosphor Streak. Up to six scars persist and fade over ~9 seconds.</p>
+      <p>Opening a project freezes shader time behind its spec drawer while revealing its procedural Canvas 2D plate. Switch between Fluid, Mesh, Particles, and Bands in the dock, or click empty space to fire a shockwave ripple.</p>
+      <div class="info-keys">
+        <kbd>/</kbd><span>Focus instant search</span>
+        <kbd>&uarr; / &darr;</kbd><span>Move through builds (or Prev/Next in drawer)</span>
+        <kbd>Enter</kbd><span>Open project spec drawer</span>
+        <kbd>Esc</kbd><span>Close modal, drawer, or clear search</span>
+      </div>
+      <button type="button" class="btn-primary" id="info-close">Close</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/gsap.min.js"></script>
+  <script src="vendor/SplitText.min.js"></script>
+  <script>
+  (() => {
+    "use strict";
+
+    // =========================================================================
+    // 1. UTILITIES, HASHING & DETERMINISTIC PALETTE GENERATOR
+    // =========================================================================
+    function esc(str) {
+      return String(str == null ? "" : str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function fnv1a(str) {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function hslToHex(h, s, l) {
+      h = ((h % 360) + 360) % 360;
+      s = Math.max(0, Math.min(1, s));
+      l = Math.max(0, Math.min(1, l));
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+      const m = l - c / 2;
+      let r = 0, g = 0, b = 0;
+      if (h < 60) { r = c; g = x; }
+      else if (h < 120) { r = x; g = c; }
+      else if (h < 180) { g = c; b = x; }
+      else if (h < 240) { g = x; b = c; }
+      else if (h < 300) { r = x; b = c; }
+      else { r = c; b = x; }
+      const toHex = (v) => Math.round((v + m) * 255).toString(16).padStart(2, "0");
+      return "#" + toHex(r) + toHex(g) + toHex(b);
+    }
+
+    function hexToRgbNorm(hex) {
+      const n = parseInt(hex.replace("#", ""), 16);
+      return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    }
+
+    // Curated luminous dark-room duotones anchored by acid-lime & ice-cyan
+    const PALETTES = [
+      ["#c6ff3d", "#6ee7ff"], // default acid-lime / ice cyan
+      ["#6ee7ff", "#a78bfa"], // ice cyan / electric violet
+      ["#ff5c7a", "#c6ff3d"], // laser coral / acid-lime
+      ["#38f9d7", "#43a8ff"], // mint phosphor / cobalt
+      ["#ffbe3b", "#ff5c7a"], // sodium amber / coral
+      ["#b4ff5e", "#38bdf8"], // chartreuse / sky
+      ["#ff77e9", "#6ee7ff"], // neon magenta / cyan
+      ["#e2ff66", "#7c83ff"], // volt lime / indigo
+      ["#5ef2c8", "#ffdf6b"], // seafoam / warm cream
+      ["#7dd3fc", "#f472b6"]  // glacier / rose
+    ];
+
+    const ART_FAMILIES = [
+      "Waveform",
+      "Orbital",
+      "Iso Lattice",
+      "Riso Stipple",
+      "Glyph Slice"
+    ];
+
+    const SCAR_CLASSES = [
+      "Fluid Wake",
+      "Harmonic Ring",
+      "Topology Ridge",
+      "Phosphor Streak"
+    ];
+
+    function deriveScarKind(id, title, desc, kind) {
+      const hay = (id + " " + title + " " + (desc || "")).toLowerCase();
+      // 1: Harmonic interference ring — audio, hearing, music software, kinetic type
+      if (/hearing|voice|audio|sound|nullwave|type-bench|split-type|kinetic type|letter cells|associated-rewinds|split-flap|bj-automation|bowl feeder|callan|servomotor/.test(hay)) {
+        return 1;
+      }
+      // 3: Phosphor trajectory — tools, checkers, extensions, notch apps, calendars, labelers
+      if (/bds-check|checker|nobars|chrome extension|notch-|teleprompter|uber eats|pink-training|timetable|calendar|nearpark|dmc|weighbridge|hassett|torque|magnum|label printer|factory-automation|robot arm|stafford|grinding|bat-metalwork|search 69/.test(hay)) {
+        return 3;
+      }
+      // 0: Fluid wake — FX, filters, bloom, liquid, glass, coatings, airflow, music player, hoses, ink
+      if (/fx|filter|bloom|lilies|liquid|mango-music|spotify|glass|blastech|coating|markmaster|foil|emboss|sweeney|airflow|kender|lubricat|streamstown|moulding|milore|hose|haci|murjoy|oneword|coffee|riso|halftone|glitch/.test(hay)) {
+        return 0;
+      }
+      // 2: Warped topology ridge — 3D, room, map, alley, city, steel, building, concrete, terrain, frames
+      if (/3d|room|kayzee-xp|map|vibemap|alley|city|steel|building|concrete|truck|chassis|sawmill|timber|mill|grain|carton|box|fasten|anchor|door|gate|stair|duct|pipe|metal|market|stalls|parking/.test(hay)) {
+        return 2;
+      }
+      return kind === "code" ? 3 : 2;
+    }
+
+    function deriveProjectParams(id, title, kind, desc) {
+      const hash = fnv1a(id + ":" + kind);
+      const rng = mulberry32(hash);
+      const basePal = PALETTES[hash % PALETTES.length];
+      const colA = hash % 3 === 0 ? basePal[0] : hslToHex(
+        (hash % 360),
+        0.82 + rng() * 0.14,
+        0.62 + rng() * 0.1
+      );
+      const colB = hash % 3 === 0 ? basePal[1] : hslToHex(
+        ((hash % 360) + 105 + rng() * 95),
+        0.82 + rng() * 0.12,
+        0.66 + rng() * 0.1
+      );
+      const scarKind = deriveScarKind(id, title, desc, kind);
+      return {
+        hash,
+        hex: "0x" + (hash & 0xffffff).toString(16).toUpperCase().padStart(6, "0"),
+        colA,
+        colB,
+        rgbA: hexToRgbNorm(colA),
+        rgbB: hexToRgbNorm(colB),
+        freq: 1.55 + rng() * 2.25,
+        speed: 0.72 + rng() * 1.15,
+        energy: 0.65 + rng() * 0.9,
+        morphA: rng(),
+        morphB: rng(),
+        artIndex: hash % ART_FAMILIES.length,
+        artName: ART_FAMILIES[hash % ART_FAMILIES.length],
+        scarKind,
+        scarName: SCAR_CLASSES[scarKind],
+        monogram: (title || "X").replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "KW"
+      };
+    }
+
+    // =========================================================================
+    // 2. LOAD REAL DATA FROM data.js (ALL 20 code + ALL 32 web = 52 projects)
+    // =========================================================================
+    const rawSections = Array.isArray(window.S) ? window.S : (typeof S !== "undefined" ? S : []);
+    const codeSec = rawSections.find((sec) => sec[0] === "code");
+    const webSec = rawSections.find((sec) => sec[0] === "web");
+
+    function mapItems(sec, kind, label) {
+      if (!sec || !Array.isArray(sec[2])) return [];
+      return sec[2].map((item) => {
+        const [id, title, line, marker, url, _thumb, via] = item;
+        return {
+          id,
+          title,
+          desc: line || "",
+          marker: marker || label,
+          url: url || "#",
+          via: via || (kind === "code" ? "Live app" : "Concept · not official"),
+          kind,
+          kindLabel: label,
+          params: deriveProjectParams(id, title, kind, line || "")
+        };
+      });
+    }
+
+    const codeItems = mapItems(codeSec, "code", "Code");
+    const webItems = mapItems(webSec, "web", "Web");
+    const ALL_PROJECTS = [...codeItems, ...webItems].map((p, idx) => ({
+      ...p,
+      globalIndex: idx
+    }));
+
+    // =========================================================================
+    // 3. DOM REFERENCES & STATE
+    // =========================================================================
+    const els = {
+      glCanvas: document.getElementById("gl-stage"),
+      heroEyebrow: document.getElementById("hero-eyebrow"),
+      heroTitle: document.getElementById("hero-title"),
+      countAll: document.getElementById("count-all"),
+      countCode: document.getElementById("count-code"),
+      countWeb: document.getElementById("count-web"),
+      filterBtns: Array.from(document.querySelectorAll(".filter-btn")),
+      searchWrap: document.getElementById("search-wrap"),
+      searchInput: document.getElementById("search-input"),
+      searchClear: document.getElementById("search-clear"),
+      list: document.getElementById("project-list"),
+      emptyState: document.getElementById("empty-state"),
+      emptyMsg: document.getElementById("empty-msg"),
+      emptyReset: document.getElementById("empty-reset"),
+      dockBtns: Array.from(document.querySelectorAll(".dock button")),
+      readoutMode: document.getElementById("readout-mode"),
+      readoutSeed: document.getElementById("readout-seed"),
+      readoutScars: document.getElementById("readout-scars"),
+      readoutCoords: document.getElementById("readout-coords"),
+      drawerBackdrop: document.getElementById("drawer-backdrop"),
+      drawer: document.getElementById("drawer"),
+      drawerClose: document.getElementById("drawer-close"),
+      drawerNum: document.getElementById("drawer-num"),
+      drawerCat: document.getElementById("drawer-cat"),
+      drawerPoster: document.getElementById("drawer-poster"),
+      drawerCanvas: document.getElementById("drawer-canvas"),
+      drawerArtLabel: document.getElementById("drawer-art-label"),
+      drawerTitle: document.getElementById("drawer-title"),
+      drawerDesc: document.getElementById("drawer-desc"),
+      drawerVia: document.getElementById("drawer-via"),
+      drawerSeed: document.getElementById("drawer-seed"),
+      drawerEngine: document.getElementById("drawer-engine"),
+      drawerScar: document.getElementById("drawer-scar"),
+      drawerOpen: document.getElementById("drawer-open"),
+      drawerCopy: document.getElementById("drawer-copy"),
+      drawerPrev: document.getElementById("drawer-prev"),
+      drawerNext: document.getElementById("drawer-next"),
+      drawerPrevTitle: document.getElementById("drawer-prev-title"),
+      drawerNextTitle: document.getElementById("drawer-next-title"),
+      infoBtn: document.getElementById("info-btn"),
+      infoModal: document.getElementById("info-modal"),
+      infoClose: document.getElementById("info-close"),
+      toast: document.getElementById("toast")
+    };
+
+    const state = {
+      filter: "all",
+      query: "",
+      filtered: [...ALL_PROJECTS],
+      activeMode: "fluid",
+      activeRowIdx: -1,     // index within state.filtered
+      hoveredProject: null,
+      drawerOpen: false,
+      drawerIdx: -1,        // index within state.filtered
+      infoOpen: false,
+      reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      isCoarse: window.matchMedia("(hover: none), (pointer: coarse)").matches,
+      pointerX: 0.5,
+      pointerY: 0.5,
+      lastScarProjectId: null,
+      toastTimer: null,
+      lastFocusedEl: null,
+      // Default shader target
+      targetColA: hexToRgbNorm("#c6ff3d"),
+      targetColB: hexToRgbNorm("#6ee7ff"),
+      targetFreq: 2.15,
+      targetSpeed: 0.95,
+      targetEnergy: 0.85,
+      targetMorphA: 0.25,
+      targetMorphB: 0.5
+    };
+
+    // Update exact counts dynamically
+    els.countAll.textContent = String(ALL_PROJECTS.length);
+    els.countCode.textContent = String(codeItems.length);
+    els.countWeb.textContent = String(webItems.length);
+    els.heroEyebrow.textContent = "Shader Kernel Lab · " + ALL_PROJECTS.length + " Builds";
+
+    function showToast(msg) {
+      els.toast.textContent = msg;
+      els.toast.classList.add("show");
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => els.toast.classList.remove("show"), 1800);
+    }
+
+    function applyPaletteToCSS(colA, colB, seedHex) {
+      document.documentElement.style.setProperty("--accent", colA);
+      document.documentElement.style.setProperty("--accent2", colB);
+      if (seedHex) els.readoutSeed.textContent = "SEED " + seedHex;
+    }
+
+    function setShaderTargetFromProject(proj) {
+      if (!proj) {
+        state.targetColA = hexToRgbNorm("#c6ff3d");
+        state.targetColB = hexToRgbNorm("#6ee7ff");
+        state.targetFreq = 2.15;
+        state.targetSpeed = 0.95;
+        state.targetEnergy = 0.85;
+        state.targetMorphA = 0.25;
+        state.targetMorphB = 0.5;
+        applyPaletteToCSS("#c6ff3d", "#6ee7ff", "0xA94C21");
+        return;
+      }
+      const p = proj.params;
+      state.targetColA = p.rgbA;
+      state.targetColB = p.rgbB;
+      state.targetFreq = p.freq;
+      state.targetSpeed = p.speed;
+      state.targetEnergy = p.energy;
+      state.targetMorphA = p.morphA;
+      state.targetMorphB = p.morphB;
+      applyPaletteToCSS(p.colA, p.colB, p.hex);
+    }
+
+    // =========================================================================
+    // 4. GENERATIVE CANVAS 2D ART ENGINE (5 DISTINCT PROCEDURAL FAMILIES)
+    // =========================================================================
+    function drawGenerativePlate(canvas, proj, time, opts) {
+      if (!canvas || !proj) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const cssW = Math.max(120, Math.round(rect.width || (opts && opts.w) || 268));
+      const cssH = Math.max(120, Math.round(rect.height || (opts && opts.h) || 290));
+      if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
+      }
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const w = cssW;
+      const h = cssH;
+      const p = proj.params;
+      const rng = mulberry32(p.hash);
+      const t = time || 0;
+      const px = opts && typeof opts.mx === "number" ? opts.mx : 0.5;
+      const py = opts && typeof opts.my === "number" ? opts.my : 0.5;
+
+      // Carbon ground + subtle vignette
+      ctx.fillStyle = "#07090d";
+      ctx.fillRect(0, 0, w, h);
+
+      const bgGrad = ctx.createRadialGradient(
+        w * (0.28 + px * 0.42),
+        h * (0.25 + py * 0.45),
+        w * 0.04,
+        w * 0.5,
+        h * 0.5,
+        Math.max(w, h) * 0.78
+      );
+      bgGrad.addColorStop(0, p.colA + "22");
+      bgGrad.addColorStop(0.5, p.colB + "0c");
+      bgGrad.addColorStop(1, "rgba(6,7,10,0)");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle architectural micro-grid
+      ctx.strokeStyle = "rgba(238,241,244,0.045)";
+      ctx.lineWidth = 1;
+      const step = Math.max(22, Math.round(w / 10));
+      ctx.beginPath();
+      for (let x = step; x < w; x += step) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, h); }
+      for (let y = step; y < h; y += step) { ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5); }
+      ctx.stroke();
+
+      const fam = p.artIndex;
+
+      if (fam === 0) {
+        // --- 0: HARMONIC WAVEFORM OSCILLOSCOPE ---
+        const lines = 12 + Math.floor(rng() * 10);
+        const f1 = 1.4 + rng() * 3.0;
+        const f2 = 2.6 + rng() * 3.4;
+        for (let i = 0; i < lines; i++) {
+          const v = i / (lines - 1);
+          const baseY = h * (0.16 + v * 0.68);
+          ctx.beginPath();
+          for (let x = 0; x <= w; x += 3) {
+            const u = x / w;
+            const env = Math.sin(u * Math.PI);
+            const y = baseY
+              + Math.sin(u * Math.PI * f1 + t * (1.2 + v * 0.6) + i * 0.42 + px * 2.4) * (h * 0.085 * env)
+              + Math.cos(u * Math.PI * f2 - t * 0.9 + i * 0.25 + py * 1.8) * (h * 0.042 * env);
+            if (x === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = i % 3 === 0 ? p.colA : (i % 3 === 1 ? p.colB : "rgba(238,241,244,0.42)");
+          ctx.globalAlpha = 0.22 + 0.72 * Math.sin(v * Math.PI);
+          ctx.lineWidth = i % 4 === 0 ? 1.8 : 1;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        // Phase marker ticks
+        ctx.fillStyle = p.colA;
+        const mx = w * (0.18 + ((t * 0.12 + rng()) % 0.64));
+        ctx.fillRect(mx - 0.5, h * 0.12, 1, h * 0.76);
+        ctx.beginPath();
+        ctx.arc(mx, h * 0.5 + Math.sin(t * 2.1) * h * 0.12, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+      } else if (fam === 1) {
+        // --- 1: CONCENTRIC ORBITAL ASTROLABE ---
+        const cx = w * 0.5;
+        const cy = h * 0.48;
+        const maxR = Math.min(w, h) * 0.39;
+        const rings = 7 + Math.floor(rng() * 6);
+        const tilt = 0.38 + rng() * 0.48;
+        ctx.save();
+        ctx.translate(cx, cy);
+        // Crosshairs
+        ctx.strokeStyle = "rgba(238,241,244,0.16)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-maxR * 1.15, 0); ctx.lineTo(maxR * 1.15, 0);
+        ctx.moveTo(0, -maxR * 1.15); ctx.lineTo(0, maxR * 1.15);
+        ctx.stroke();
+
+        for (let i = 0; i < rings; i++) {
+          const u = (i + 1) / rings;
+          const r = maxR * (0.18 + u * 0.85);
+          const rot = rng() * Math.PI + t * (i % 2 === 0 ? 0.24 : -0.18) * (0.6 + u);
+          ctx.save();
+          ctx.rotate(rot + (px - 0.5) * 0.35);
+          ctx.beginPath();
+          const startA = rng() * Math.PI * 2;
+          const sweep = Math.PI * (0.85 + rng() * 1.1);
+          ctx.ellipse(0, 0, r, r * (i % 3 === 0 ? 1 : tilt), 0, startA, startA + sweep);
+          ctx.strokeStyle = i % 2 === 0 ? p.colA : p.colB;
+          ctx.globalAlpha = 0.25 + (1 - u) * 0.7;
+          ctx.lineWidth = i === rings - 1 ? 1.6 : 1.15;
+          ctx.stroke();
+          // Orbiting node
+          const nodeA = startA + sweep;
+          const nx = Math.cos(nodeA) * r;
+          const ny = Math.sin(nodeA) * r * (i % 3 === 0 ? 1 : tilt);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = i % 2 === 0 ? p.colB : "#eef1f4";
+          ctx.beginPath();
+          ctx.arc(nx, ny, i % 3 === 0 ? 3.2 : 2.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        // Core pulse
+        ctx.fillStyle = p.colA;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5 + Math.sin(t * 2.5) * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+      } else if (fam === 2) {
+        // --- 2: ISOMETRIC ARCHITECTURAL LATTICE ---
+        const cols = 6 + Math.floor(rng() * 3);
+        const rows = 6 + Math.floor(rng() * 3);
+        const tileW = Math.min(w, h) / (cols * 1.08);
+        const tileH = tileW * 0.52;
+        const originX = w * 0.5;
+        const originY = h * 0.34;
+        const freq = 0.55 + rng() * 0.55;
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const dx = c - cols * 0.5 + 0.5;
+            const dy = r - rows * 0.5 + 0.5;
+            const wave = Math.sin(dx * freq + t * 1.4 + px * 2.2) * Math.cos(dy * freq - t * 1.1 + py * 2.0);
+            const hVal = Math.max(6, (wave * 0.5 + 0.5) * (tileW * 1.55) + rng() * 14);
+            const x = originX + (c - r) * (tileW * 0.52);
+            const y = originY + (c + r) * (tileH * 0.52);
+            const accentMix = (wave + 1) * 0.5;
+
+            // Top face
+            ctx.beginPath();
+            ctx.moveTo(x, y - hVal);
+            ctx.lineTo(x + tileW * 0.5, y + tileH * 0.5 - hVal);
+            ctx.lineTo(x, y + tileH - hVal);
+            ctx.lineTo(x - tileW * 0.5, y + tileH * 0.5 - hVal);
+            ctx.closePath();
+            ctx.fillStyle = accentMix > 0.62 ? p.colA + "44" : "rgba(238,241,244,0.06)";
+            ctx.fill();
+            ctx.strokeStyle = accentMix > 0.68 ? p.colA : (accentMix < 0.28 ? p.colB + "88" : "rgba(238,241,244,0.22)");
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            // Left face
+            ctx.beginPath();
+            ctx.moveTo(x - tileW * 0.5, y + tileH * 0.5 - hVal);
+            ctx.lineTo(x, y + tileH - hVal);
+            ctx.lineTo(x, y + tileH);
+            ctx.lineTo(x - tileW * 0.5, y + tileH * 0.5);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(6,7,10,0.68)";
+            ctx.fill();
+            ctx.strokeStyle = "rgba(238,241,244,0.12)";
+            ctx.stroke();
+
+            // Right face
+            ctx.beginPath();
+            ctx.moveTo(x + tileW * 0.5, y + tileH * 0.5 - hVal);
+            ctx.lineTo(x, y + tileH - hVal);
+            ctx.lineTo(x, y + tileH);
+            ctx.lineTo(x + tileW * 0.5, y + tileH * 0.5);
+            ctx.closePath();
+            ctx.fillStyle = accentMix > 0.55 ? p.colB + "26" : "rgba(18,22,30,0.55)";
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+      } else if (fam === 3) {
+        // --- 3: RISOGRAPH STIPPLE FLOW FIELD ---
+        const gap = Math.max(12, Math.round(w / 18));
+        const shift = 4 + rng() * 5;
+        for (let y = gap; y < h - gap * 0.5; y += gap) {
+          for (let x = gap; x < w - gap * 0.5; x += gap) {
+            const nx = x / w;
+            const ny = y / h;
+            const n = Math.sin(nx * 5.2 + t * 0.9 + px * 2.1) * Math.cos(ny * 4.4 - t * 0.7 + py * 2.1)
+              + Math.sin((nx + ny) * 6.5 + rng() * 0.35);
+            const angle = n * 1.4;
+            const rad = 1.6 + Math.abs(n) * 3.1;
+            // Dual-ink riso offset
+            ctx.fillStyle = p.colB;
+            ctx.globalAlpha = 0.28 + Math.min(0.55, Math.abs(n) * 0.38);
+            ctx.beginPath();
+            ctx.arc(x - Math.cos(angle) * shift * 0.5, y - Math.sin(angle) * shift * 0.5, rad * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = p.colA;
+            ctx.globalAlpha = 0.32 + Math.min(0.65, Math.abs(n) * 0.44);
+            ctx.beginPath();
+            ctx.ellipse(x + Math.cos(angle) * shift * 0.35, y + Math.sin(angle) * shift * 0.35, rad * 1.25, rad * 0.48, angle, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+
+      } else {
+        // --- 4: GEOMETRIC KINETIC TYPOGRAPHY PLATE ---
+        const fontSize = Math.min(w, h) * 0.56;
+        const slices = 10 + Math.floor(rng() * 8);
+        const sliceH = h / slices;
+
+        // Big background outline glyph
+        ctx.font = "700 " + Math.round(fontSize * 1.15) + "px 'Space Grotesk', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.strokeStyle = p.colB + "44";
+        ctx.lineWidth = 1.5;
+        ctx.strokeText(p.monogram, w * 0.5, h * 0.52);
+
+        // Sliced displaced glyph layers
+        ctx.font = "700 " + Math.round(fontSize) + "px 'Space Grotesk', sans-serif";
+        for (let s = 0; s < slices; s++) {
+          const sy = s * sliceH;
+          const wave = Math.sin(s * 0.85 + t * 2.1 + px * 3.0) * (10 + rng() * 14);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, sy, w, sliceH - 1.5);
+          ctx.clip();
+
+          ctx.fillStyle = s % 3 === 0 ? p.colA : (s % 4 === 0 ? p.colB : "#eef1f4");
+          ctx.fillText(p.monogram, w * 0.5 + wave, h * 0.51);
+          ctx.restore();
+        }
+        // Horizontal registration rules
+        ctx.strokeStyle = p.colA + "77";
+        ctx.lineWidth = 1;
+        for (let s = 1; s < 4; s++) {
+          const ry = h * (s * 0.25);
+          ctx.beginPath();
+          ctx.moveTo(w * 0.08, ry + 0.5);
+          ctx.lineTo(w * 0.16, ry + 0.5);
+          ctx.moveTo(w * 0.84, ry + 0.5);
+          ctx.lineTo(w * 0.92, ry + 0.5);
+          ctx.stroke();
+        }
+      }
+
+      // Corner registration marks for every plate
+      ctx.strokeStyle = "rgba(238,241,244,0.42)";
+      ctx.lineWidth = 1;
+      const m = 10;
+      const arm = 7;
+      ctx.beginPath();
+      ctx.moveTo(m, m + arm); ctx.lineTo(m, m); ctx.lineTo(m + arm, m);
+      ctx.moveTo(w - m - arm, m); ctx.lineTo(w - m, m); ctx.lineTo(w - m, m + arm);
+      ctx.moveTo(m, h - m - arm); ctx.lineTo(m, h - m); ctx.lineTo(m + arm, h - m);
+      ctx.moveTo(w - m - arm, h - m); ctx.lineTo(w - m, h - m); ctx.lineTo(w - m, h - m - arm);
+      ctx.stroke();
+    }
+
+    // =========================================================================
+    // 5. FULL-BLEED THREE.JS R160 SHADER KERNEL (4 DISTINCT GPU MODES)
+    // =========================================================================
+    const MODE_LABELS = {
+      fluid: "Fluid · GLSL",
+      mesh: "Mesh · 3D Grid",
+      particles: "Particles · 5.2K",
+      bands: "Bands · Moiré"
+    };
+
+    const shaderEngine = (() => {
+      let available = false;
+      let renderer = null;
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let elapsed = 0;
+      let lastNow = performance.now();
+
+      // Shared smoothed state
+      const curColA = new Float32Array([0.776, 1.0, 0.239]);
+      const curColB = new Float32Array([0.431, 0.906, 1.0]);
+      let curFreq = 2.15;
+      let curSpeed = 0.95;
+      let curEnergy = 0.85;
+      let curMorphA = 0.25;
+      let curMorphB = 0.5;
+      let curPointerX = 0.5;
+      let curPointerY = 0.5;
+      let velX = 0;
+      let velY = 0;
+
+      // 3-slot shockwave ring buffer: [xNorm, yNorm, startTime, strength]
+      const shocks = [
+        [0.5, 0.5, -10.0, 0.0],
+        [0.5, 0.5, -10.0, 0.0],
+        [0.5, 0.5, -10.0, 0.0]
+      ];
+      let shockCursor = 0;
+
+      // 6-slot decaying memory scar buffer:
+      // uScars[i] = (xNorm, yNorm, birthTime, kind [0..3, -1 empty])
+      // uScarColors[i] = (r, g, b)
+      const SCAR_COUNT = 6;
+      const SCAR_LIFE = 9.2;
+      const scarVecs = [];
+      const scarColorVecs = [];
+      let scarCursor = 0;
+      let curFreeze = 0.0;
+
+      const scenes = {};
+      const cameras = {};
+      const uniformsShared = {};
+
+      function init() {
+        if (!window.THREE || !els.glCanvas) {
+          document.body.classList.add("no-webgl");
+          return false;
+        }
+        try {
+          renderer = new THREE.WebGLRenderer({
+            canvas: els.glCanvas,
+            antialias: true,
+            alpha: false,
+            powerPreference: "high-performance"
+          });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(width, height, false);
+          renderer.setClearColor(0x06070a, 1);
+
+          // Initialize 6 empty scar slots
+          for (let i = 0; i < SCAR_COUNT; i++) {
+            scarVecs.push(new THREE.Vector4(0.5, 0.5, -999.0, -1.0));
+            scarColorVecs.push(new THREE.Vector3(0.776, 1.0, 0.239));
+          }
+
+          // Shared uniforms object references
+          const uShock0 = { value: new THREE.Vector4(0.5, 0.5, -10, 0) };
+          const uShock1 = { value: new THREE.Vector4(0.5, 0.5, -10, 0) };
+          const uShock2 = { value: new THREE.Vector4(0.5, 0.5, -10, 0) };
+          Object.assign(uniformsShared, {
+            uTime: { value: 0 },
+            uFreeze: { value: 0 },
+            uRes: { value: new THREE.Vector2(width, height) },
+            uPointer: { value: new THREE.Vector2(0.5, 0.5) },
+            uVel: { value: new THREE.Vector2(0, 0) },
+            uColA: { value: new THREE.Color(curColA[0], curColA[1], curColA[2]) },
+            uColB: { value: new THREE.Color(curColB[0], curColB[1], curColB[2]) },
+            uFreq: { value: curFreq },
+            uEnergy: { value: curEnergy },
+            uMorph: { value: new THREE.Vector2(curMorphA, curMorphB) },
+            uShock0, uShock1, uShock2,
+            uScars: { value: scarVecs },
+            uScarColors: { value: scarColorVecs }
+          });
+
+          const quadVert = `
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              gl_Position = vec4(position.xy, 0.0, 1.0);
+            }
+          `;
+
+          // Shared GLSL memory scar evaluator (4 distinct deterministic visual languages)
+          const scarGlsl2D = `
+            const float SCAR_LIFE = 9.2;
+            vec4 evalScar2D(vec2 p, vec4 s, vec3 scol, float aspect, float t) {
+              if (s.w < -0.5) return vec4(0.0);
+              float age = t - s.z;
+              if (age < 0.0 || age > SCAR_LIFE) return vec4(0.0);
+
+              float env = smoothstep(0.0, 0.24, age) * pow(max(0.0, 1.0 - age / SCAR_LIFE), 1.65);
+              vec2 sp = vec2(s.x * aspect, s.y);
+              vec2 dp = p - sp;
+              float d = length(dp);
+              float kind = s.w;
+
+              vec3 col = vec3(0.0);
+              float warp = 0.0;
+
+              if (kind < 0.5) {
+                // 0: FLUID WAKE — swirling curl wake drifting rightward from the row
+                float ang = atan(dp.y, dp.x);
+                float swirl = sin(ang * 3.0 + d * 13.5 - age * 2.1) * 0.5 + 0.5;
+                float spread = 0.065 + age * 0.044;
+                float mask = exp(-d * d / (spread * spread * 2.5));
+                vec2 drift = dp - vec2(0.09 + age * 0.036, sin(dp.x * 8.5 + age * 0.9) * 0.022);
+                float tail = exp(-length(vec2(drift.x * 0.52, drift.y * 2.4)) * (4.6 - age * 0.14));
+                float ribbon = smoothstep(0.32, 0.95, sin((d - age * 0.1) * 26.0 + swirl * 3.4));
+                float intensity = (mask * 0.62 + tail * 0.62) * (0.34 + ribbon * 0.78) * env;
+                col = scol * intensity * 0.92;
+                warp = (mask * 0.8 + tail * 0.5) * (swirl - 0.5) * env * 0.095;
+              } else if (kind < 1.5) {
+                // 1: HARMONIC INTERFERENCE RING — concentric oscillating wave rings
+                float rFront = 0.045 + age * 0.072;
+                float ringEnv = exp(-pow((d - rFront * 0.62) / (0.14 + age * 0.024), 2.0));
+                float rings = pow(max(0.0, sin(d * 48.0 - age * 4.2)), 4.0);
+                float inner = pow(max(0.0, cos(d * 24.0 + age * 1.8)), 6.0) * exp(-d * 4.0);
+                float outerPulse = exp(-pow((d - rFront) * 18.0, 2.0));
+                float intensity = (ringEnv * rings * 0.86 + inner * 0.48 + outerPulse * 0.68) * env;
+                col = scol * intensity * 1.05;
+                warp = ringEnv * sin(d * 38.0 - age * 3.4) * env * 0.038;
+              } else if (kind < 2.5) {
+                // 2: WARPED TOPOLOGY RIDGE — sharp geometric contour/grid displacement ridges
+                vec2 rp = mat2(0.92, -0.39, 0.39, 0.92) * dp;
+                float boxFalloff = exp(-max(abs(rp.x) * 0.68, abs(rp.y) * 2.05) * (4.1 - age * 0.1));
+                float ridgeX = smoothstep(0.84, 0.99, abs(sin(rp.x * 36.0 + sin(rp.y * 12.0 + age * 0.45) * 1.5)));
+                float ridgeY = smoothstep(0.88, 0.995, abs(sin(rp.y * 32.0 - age * 0.3)));
+                float baseline = exp(-abs(dp.y) * 115.0) * exp(-max(0.0, abs(dp.x) - 0.16 - age * 0.022) * 11.0);
+                float intensity = (boxFalloff * (ridgeX * 0.82 + ridgeY * 0.54) + baseline * 0.58) * env;
+                col = scol * intensity * 1.05;
+                warp = boxFalloff * (ridgeX - ridgeY) * env * 0.048;
+              } else {
+                // 3: PHOSPHOR TRAJECTORY — crisp razor pulse streak across the field
+                float headX = 0.04 + age * 0.23;
+                float dy = abs(dp.y);
+                float span = smoothstep(-0.04, 0.04, dp.x) * exp(-max(0.0, dp.x - headX) * 22.0);
+                float beam = exp(-dy * 170.0) * span * exp(-max(0.0, headX - dp.x) * 1.85);
+                float glow = exp(-dy * 26.0) * span * exp(-max(0.0, headX - dp.x) * 1.4);
+                float headDot = exp(-pow(length(vec2((dp.x - headX) * 1.7, dp.y * 3.6)) * 22.0, 2.0));
+                float ticks = smoothstep(0.92, 0.99, sin(dp.x * 74.0)) * exp(-dy * 56.0) * smoothstep(0.0, max(0.02, headX), dp.x) * exp(-max(0.0, dp.x - headX) * 18.0);
+                float intensity = (beam * 1.15 + glow * 0.36 + headDot * 0.92 + ticks * 0.44) * env;
+                col = mix(scol, vec3(0.95, 0.98, 1.0), beam * 0.45 + headDot * 0.58) * intensity;
+                warp = glow * env * 0.028;
+              }
+              return vec4(col, warp);
+            }
+          `;
+
+          // --- MODE 1: FLUID (Domain-warped FBM liquid silk + decaying scars) ---
+          const fluidFrag = `
+            precision highp float;
+            varying vec2 vUv;
+            uniform float uTime;
+            uniform float uFreeze;
+            uniform vec2 uRes;
+            uniform vec2 uPointer;
+            uniform vec2 uVel;
+            uniform vec3 uColA;
+            uniform vec3 uColB;
+            uniform float uFreq;
+            uniform float uEnergy;
+            uniform vec4 uShock0;
+            uniform vec4 uShock1;
+            uniform vec4 uShock2;
+            uniform vec4 uScars[6];
+            uniform vec3 uScarColors[6];
+
+            float hash(vec2 p) {
+              return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+            float noise(vec2 p) {
+              vec2 i = floor(p);
+              vec2 f = fract(p);
+              vec2 u = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+                mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+                u.y
+              );
+            }
+            float fbm(vec2 p) {
+              float v = 0.0;
+              float a = 0.5;
+              mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+              for (int i = 0; i < 5; i++) {
+                v += a * noise(p);
+                p = rot * p * 2.03 + vec2(1.7, 9.2);
+                a *= 0.5;
+              }
+              return v;
+            }
+            float shockRing(vec2 p, vec4 s, float aspect) {
+              if (s.w <= 0.001) return 0.0;
+              float age = uTime - s.z;
+              if (age < 0.0 || age > 2.6) return 0.0;
+              vec2 sp = vec2(s.x * aspect, s.y);
+              float d = length(p - sp);
+              float radius = age * 0.62;
+              float wave = exp(-pow((d - radius) * 14.0, 2.0)) * sin((d - radius) * 48.0);
+              return wave * exp(-age * 1.45) * s.w;
+            }
+            ${scarGlsl2D}
+
+            void main() {
+              float aspect = uRes.x / max(uRes.y, 1.0);
+              vec2 p = vec2(vUv.x * aspect, vUv.y);
+              vec2 m = vec2(uPointer.x * aspect, uPointer.y);
+
+              float md = length(p - m);
+              float mPull = exp(-md * 3.1) * 0.42 * (1.0 - uFreeze * 0.65);
+              vec2 ripple = (p - m) / (md + 0.14) * sin(md * 22.0 - uTime * 3.2) * mPull * 0.06;
+
+              vec3 scarLight = vec3(0.0);
+              vec2 scarWarp = vec2(0.0);
+              for (int i = 0; i < 6; i++) {
+                vec4 sc = evalScar2D(p, uScars[i], uScarColors[i], aspect, uTime);
+                scarLight += sc.rgb;
+                vec2 dir = p - vec2(uScars[i].x * aspect, uScars[i].y);
+                scarWarp += (dir / max(length(dir), 0.06)) * sc.a;
+              }
+
+              float sw = shockRing(p, uShock0, aspect) + shockRing(p, uShock1, aspect) + shockRing(p, uShock2, aspect);
+              vec2 wp = p * (0.85 + uFreq * 0.36) + ripple + uVel * mPull * 0.65 + sw * 0.085 + scarWarp * 1.85;
+
+              float t = uTime * 0.16;
+              vec2 q = vec2(fbm(wp + vec2(0.0, t)), fbm(wp + vec2(5.2, 1.3 - t * 0.8)));
+              vec2 r = vec2(fbm(wp + 2.8 * q + vec2(1.7, 9.2) + 0.12 * t), fbm(wp + 2.6 * q + vec2(8.3, 2.8) - 0.1 * t));
+              float f = fbm(wp + 2.35 * r);
+
+              // Crisp liquid-silk contour sheen
+              float ridge = pow(clamp(1.0 - abs(f * 2.0 - 1.0), 0.0, 1.0), 4.0);
+              float spec = smoothstep(0.62, 0.96, length(r)) * (0.55 + uEnergy * 0.42);
+              float chroma = sin((f - r.x) * 9.0 + uTime * 0.3) * 0.5 + 0.5;
+
+              vec3 base = vec3(0.024, 0.027, 0.039); // #06070a liquid carbon
+              vec3 silkA = uColA * (0.14 + ridge * 0.46 + spec * 0.28);
+              vec3 silkB = uColB * (0.12 + smoothstep(0.25, 0.85, q.x) * 0.36 + (1.0 - chroma) * 0.14);
+
+              vec3 col = base;
+              col += mix(silkA, silkB, clamp(r.y * 1.15 - 0.1, 0.0, 1.0)) * (0.55 + uEnergy * 0.45);
+              col += scarLight * (0.85 + uFreeze * 0.22);
+              col += mix(uColA, uColB, chroma) * abs(sw) * 0.85;
+              col += mix(uColB, vec3(0.95), 0.35) * mPull * 0.18;
+
+              // Biased slightly brighter toward right viewport for editorial asymmetry
+              float asym = smoothstep(-0.15, 0.95, vUv.x);
+              col *= mix(0.62, 1.18, asym);
+
+              // Anti-banding dither grain (quiets into glass stillness when frozen)
+              col += (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) * mix(0.016, 0.005, uFreeze);
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `;
+
+          scenes.fluid = new THREE.Scene();
+          cameras.fluid = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+          scenes.fluid.add(new THREE.Mesh(
+            new THREE.PlaneGeometry(2, 2),
+            new THREE.ShaderMaterial({
+              vertexShader: quadVert,
+              fragmentShader: fluidFrag,
+              uniforms: uniformsShared,
+              depthWrite: false,
+              depthTest: false
+            })
+          ));
+
+          // --- MODE 2: MESH (High-density 3D displaced quad wireframe terrain) ---
+          scenes.mesh = new THREE.Scene();
+          cameras.mesh = new THREE.PerspectiveCamera(48, width / height, 0.1, 80);
+          cameras.mesh.position.set(0.8, 5.4, 9.6);
+          cameras.mesh.lookAt(0.2, -0.4, -2.2);
+
+          const gx = 92;
+          const gz = 68;
+          const gw = 26;
+          const gd = 22;
+          const positions = [];
+          for (let iz = 0; iz <= gz; iz++) {
+            const z = (iz / gz - 0.5) * gd;
+            for (let ix = 0; ix < gx; ix++) {
+              const x0 = (ix / gx - 0.5) * gw;
+              const x1 = ((ix + 1) / gx - 0.5) * gw;
+              positions.push(x0, 0, z, x1, 0, z);
+            }
+          }
+          for (let ix = 0; ix <= gx; ix++) {
+            const x = (ix / gx - 0.5) * gw;
+            for (let iz = 0; iz < gz; iz++) {
+              const z0 = (iz / gz - 0.5) * gd;
+              const z1 = ((iz + 1) / gz - 0.5) * gd;
+              positions.push(x, 0, z0, x, 0, z1);
+            }
+          }
+          const meshGeo = new THREE.BufferGeometry();
+          meshGeo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+
+          const meshVert = `
+            uniform float uTime;
+            uniform float uFreeze;
+            uniform vec2 uPointer;
+            uniform float uFreq;
+            uniform float uEnergy;
+            uniform vec4 uShock0;
+            uniform vec4 uShock1;
+            uniform vec4 uShock2;
+            uniform vec4 uScars[6];
+            uniform vec3 uScarColors[6];
+            varying float vElev;
+            varying float vDepth;
+            varying float vPulse;
+            varying vec3 vScarCol;
+
+            const float SCAR_LIFE = 9.2;
+            float waveH(vec2 p, float t) {
+              float w1 = sin(p.x * (0.28 + uFreq * 0.12) + t * 0.9) * cos(p.y * (0.24 + uFreq * 0.1) - t * 0.7);
+              float w2 = sin((p.x * 0.55 - p.y * 0.42) + t * 1.15) * 0.45;
+              float ridge = 1.0 - abs(sin(p.x * 0.19 + p.y * 0.27 + t * 0.35));
+              return (w1 + w2 + ridge * 0.55) * (0.78 + uEnergy * 0.52);
+            }
+            float shockBump(vec2 wp, vec4 s) {
+              if (s.w <= 0.001) return 0.0;
+              float age = uTime - s.z;
+              if (age < 0.0 || age > 2.8) return 0.0;
+              vec2 sp = vec2((s.x - 0.5) * 20.0, (0.5 - s.y) * 14.0);
+              float d = length(wp - sp);
+              float r = age * 9.5;
+              return exp(-pow((d - r) * 0.65, 2.0)) * sin((d - r) * 2.5) * exp(-age * 1.0) * 1.8 * s.w;
+            }
+            void main() {
+              vec3 pos = position;
+              float h = waveH(pos.xz, uTime);
+              vec2 mp = vec2((uPointer.x - 0.5) * 19.0, (0.5 - uPointer.y) * 13.0);
+              float md = length(pos.xz - mp);
+              float peak = exp(-md * md * 0.075) * (1.85 + uEnergy * 0.75) * (1.0 - uFreeze * 0.6);
+              float sb = shockBump(pos.xz, uShock0) + shockBump(pos.xz, uShock1) + shockBump(pos.xz, uShock2);
+
+              float scarDisp = 0.0;
+              vec3 scarAccum = vec3(0.0);
+              for (int i = 0; i < 6; i++) {
+                vec4 s = uScars[i];
+                if (s.w < -0.5) continue;
+                float age = uTime - s.z;
+                if (age < 0.0 || age > SCAR_LIFE) continue;
+                float env = smoothstep(0.0, 0.24, age) * pow(max(0.0, 1.0 - age / SCAR_LIFE), 1.65);
+                vec2 sp = vec2((s.x - 0.5) * 20.0, (0.5 - s.y) * 14.0);
+                vec2 dp = pos.xz - sp;
+                float d = length(dp);
+                float sig = 0.0;
+                if (s.w < 0.5) {
+                  // Fluid wake
+                  sig = sin(d * 1.15 - age * 2.0 + atan(dp.y, dp.x) * 2.0) * exp(-d * 0.22);
+                } else if (s.w < 1.5) {
+                  // Harmonic interference ring
+                  float rF = 1.0 + age * 1.35;
+                  sig = sin(d * 2.1 - age * 3.8) * exp(-pow((d - rF) * 0.35, 2.0));
+                } else if (s.w < 2.5) {
+                  // Warped topology ridge
+                  sig = (1.0 - abs(sin(dp.x * 0.65 + dp.y * 0.4))) * exp(-d * 0.16) * 1.35;
+                } else {
+                  // Phosphor trajectory streak
+                  float hx = 0.5 + age * 3.2;
+                  sig = exp(-abs(dp.y) * 0.95) * smoothstep(-1.0, 0.5, dp.x) * exp(-max(0.0, dp.x - hx) * 1.6) * exp(-max(0.0, hx - dp.x) * 0.2) * 1.6;
+                }
+                scarDisp += sig * env * 1.35;
+                scarAccum += uScarColors[i] * clamp(abs(sig) * env, 0.0, 1.2);
+              }
+
+              pos.y = h + peak + sb + scarDisp - 0.8;
+              vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+              gl_Position = projectionMatrix * mv;
+              vElev = pos.y;
+              vDepth = -mv.z;
+              vPulse = clamp(peak * 0.45 + abs(sb) * 0.85, 0.0, 1.0);
+              vScarCol = scarAccum;
+            }
+          `;
+          const meshFrag = `
+            precision highp float;
+            uniform vec3 uColA;
+            uniform vec3 uColB;
+            varying float vElev;
+            varying float vDepth;
+            varying float vPulse;
+            varying vec3 vScarCol;
+            void main() {
+              float hNorm = smoothstep(-2.0, 2.2, vElev);
+              vec3 low = vec3(0.11, 0.14, 0.19);
+              vec3 mid = mix(uColB, vec3(0.92, 0.94, 0.96), 0.25);
+              vec3 col = mix(low, mid, hNorm * 0.75);
+              col = mix(col, uColA, smoothstep(0.55, 1.0, hNorm) * 0.92 + vPulse * 0.75);
+              col += vScarCol * 0.85;
+              float fog = exp(-pow(vDepth * 0.068, 2.0));
+              float nearFade = smoothstep(1.2, 4.0, vDepth);
+              vec3 bg = vec3(0.024, 0.027, 0.039);
+              gl_FragColor = vec4(mix(bg, col, fog * nearFade), 1.0);
+            }
+          `;
+          scenes.mesh.add(new THREE.LineSegments(
+            meshGeo,
+            new THREE.ShaderMaterial({
+              vertexShader: meshVert,
+              fragmentShader: meshFrag,
+              uniforms: uniformsShared
+            })
+          ));
+
+          // --- MODE 3: PARTICLES (5,200 harmonic GPU morphing lattice) ---
+          scenes.particles = new THREE.Scene();
+          cameras.particles = new THREE.PerspectiveCamera(46, width / height, 0.1, 60);
+          cameras.particles.position.set(-1.35, 0.35, 7.6);
+          cameras.particles.lookAt(0.85, 0, 0);
+
+          const COUNT = 5200;
+          const basePos = new Float32Array(COUNT * 3);
+          const aTorus = new Float32Array(COUNT * 3);
+          const aWave = new Float32Array(COUNT * 3);
+          const aSeed = new Float32Array(COUNT);
+          const golden = Math.PI * (3 - Math.sqrt(5));
+
+          for (let i = 0; i < COUNT; i++) {
+            const i3 = i * 3;
+            // Fibonacci sphere
+            const y = 1 - (i / (COUNT - 1)) * 2;
+            const rad = Math.sqrt(Math.max(0, 1 - y * y));
+            const theta = golden * i;
+            const sr = 2.65 + ((i * 73) % 100) * 0.004;
+            basePos[i3] = Math.cos(theta) * rad * sr + 1.05;
+            basePos[i3 + 1] = y * sr;
+            basePos[i3 + 2] = Math.sin(theta) * rad * sr;
+
+            // Harmonic twisted torus knot shell
+            const u = (i / COUNT) * Math.PI * 2 * 13.0;
+            const v = (i / COUNT) * Math.PI * 2;
+            const R = 2.35;
+            const r = 0.88 + 0.24 * Math.sin(u * 2.0);
+            aTorus[i3] = (R + r * Math.cos(u)) * Math.cos(v) + 1.05;
+            aTorus[i3 + 1] = r * Math.sin(u) * 1.45;
+            aTorus[i3 + 2] = (R + r * Math.cos(u)) * Math.sin(v);
+
+            // Undulating wave lattice
+            const cols = 104;
+            const rows = 50;
+            const cx = (i % cols) / (cols - 1) - 0.5;
+            const cy = Math.floor(i / cols) / (rows - 1) - 0.5;
+            aWave[i3] = cx * 10.5 + 0.9;
+            aWave[i3 + 1] = cy * 6.0;
+            aWave[i3 + 2] = Math.sin(cx * 9.0) * Math.cos(cy * 6.0) * 1.2;
+
+            aSeed[i] = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+          }
+
+          const pGeo = new THREE.BufferGeometry();
+          pGeo.setAttribute("position", new THREE.BufferAttribute(basePos, 3));
+          pGeo.setAttribute("aTorus", new THREE.BufferAttribute(aTorus, 3));
+          pGeo.setAttribute("aWave", new THREE.BufferAttribute(aWave, 3));
+          pGeo.setAttribute("aSeed", new THREE.BufferAttribute(aSeed, 1));
+
+          const pVert = `
+            attribute vec3 aTorus;
+            attribute vec3 aWave;
+            attribute float aSeed;
+            uniform float uTime;
+            uniform float uFreeze;
+            uniform vec2 uPointer;
+            uniform vec2 uVel;
+            uniform vec2 uMorph;
+            uniform float uEnergy;
+            uniform vec4 uShock0;
+            uniform vec4 uShock1;
+            uniform vec4 uShock2;
+            uniform vec4 uScars[6];
+            uniform vec3 uScarColors[6];
+            varying float vSeed;
+            varying float vHighlight;
+            varying vec3 vScarCol;
+
+            const float SCAR_LIFE = 9.2;
+            mat2 rot2(float a) {
+              float c = cos(a), s = sin(a);
+              return mat2(c, -s, s, c);
+            }
+            float pShock(vec3 p, vec4 s) {
+              if (s.w <= 0.001) return 0.0;
+              float age = uTime - s.z;
+              if (age < 0.0 || age > 2.2) return 0.0;
+              vec3 sp = vec3((s.x - 0.5) * 9.0 + 0.9, (s.y - 0.5) * 6.0, 0.0);
+              float d = length(p - sp);
+              return exp(-pow((d - age * 5.2) * 0.95, 2.0)) * exp(-age * 1.25) * s.w;
+            }
+            void main() {
+              float w1 = smoothstep(0.0, 0.5, sin(uTime * 0.28 + uMorph.x * 6.283) * 0.5 + 0.5);
+              float w2 = smoothstep(0.45, 0.95, cos(uTime * 0.22 + uMorph.y * 6.283) * 0.5 + 0.5);
+              vec3 pos = mix(position, aTorus, w1);
+              pos = mix(pos, aWave, w2 * 0.55);
+
+              // Slow harmonic rotation around right focal axis
+              vec3 pivot = vec3(1.05, 0.0, 0.0);
+              pos -= pivot;
+              pos.xz = rot2(uTime * 0.19 + (uPointer.x - 0.5) * 0.9) * pos.xz;
+              pos.yz = rot2(uTime * 0.11 + (uPointer.y - 0.5) * 0.65) * pos.yz;
+              pos += pivot;
+
+              // Subtle breathing + pointer swirl push
+              vec3 mp = vec3((uPointer.x - 0.5) * 9.5, (uPointer.y - 0.5) * 6.2, 0.0);
+              vec3 toM = pos - mp;
+              float md = length(toM);
+              float push = exp(-md * 0.62) * (0.95 + uEnergy * 0.5) * (1.0 - uFreeze * 0.6);
+              pos += normalize(toM + vec3(0.001)) * push * 0.85;
+              pos.xy += uVel * push * 1.1;
+
+              float scarEnergy = 0.0;
+              vec3 scarAccum = vec3(0.0);
+              for (int i = 0; i < 6; i++) {
+                vec4 s = uScars[i];
+                if (s.w < -0.5) continue;
+                float age = uTime - s.z;
+                if (age < 0.0 || age > SCAR_LIFE) continue;
+                float env = smoothstep(0.0, 0.22, age) * pow(max(0.0, 1.0 - age / SCAR_LIFE), 1.65);
+                vec3 sp = vec3((s.x - 0.5) * 9.0 + 0.8, (s.y - 0.5) * 6.0, 0.0);
+                vec3 dp = pos - sp;
+                float d = length(dp.xy);
+                float hit = 0.0;
+                if (s.w < 0.5) {
+                  // Fluid swirl vortex
+                  hit = exp(-d * 0.55) * env;
+                  pos.xy += vec2(-dp.y, dp.x) * hit * 0.35;
+                } else if (s.w < 1.5) {
+                  // Harmonic expanding shell ring
+                  float rF = 0.5 + age * 0.8;
+                  hit = exp(-pow((d - rF) * 1.25, 2.0)) * env;
+                  pos += normalize(dp + vec3(0.001)) * hit * 0.65;
+                } else if (s.w < 2.5) {
+                  // Warped topology z-ridge
+                  hit = (1.0 - abs(sin(dp.x * 1.2 + dp.y * 0.9))) * exp(-d * 0.48) * env;
+                  pos.z += hit * 1.1;
+                } else {
+                  // Phosphor trajectory streak
+                  float hx = 0.2 + age * 1.5;
+                  hit = exp(-abs(dp.y) * 2.2) * smoothstep(-0.6, 0.3, dp.x) * exp(-max(0.0, dp.x - hx) * 2.2) * env;
+                  pos.x += hit * 0.42;
+                }
+                scarEnergy += hit;
+                scarAccum += uScarColors[i] * hit;
+              }
+
+              float sb = pShock(pos, uShock0) + pShock(pos, uShock1) + pShock(pos, uShock2);
+              pos += normalize(pos - pivot + vec3(0.001)) * sb * 1.2;
+
+              vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+              gl_Position = projectionMatrix * mv;
+              gl_PointSize = clamp((13.0 + aSeed * 12.0 + push * 14.0 + sb * 22.0 + scarEnergy * 16.0) / max(-mv.z, 1.2), 1.5, 18.0);
+              vSeed = aSeed;
+              vHighlight = clamp(push * 0.85 + sb * 1.2 + scarEnergy * 0.9, 0.0, 1.0);
+              vScarCol = scarAccum;
+            }
+          `;
+          const pFrag = `
+            precision highp float;
+            uniform vec3 uColA;
+            uniform vec3 uColB;
+            varying float vSeed;
+            varying float vHighlight;
+            varying vec3 vScarCol;
+            void main() {
+              float d = length(gl_PointCoord - 0.5);
+              if (d > 0.5) discard;
+              float alpha = pow(max(0.0, 1.0 - d * 2.0), 1.85);
+              vec3 col = mix(uColB, uColA, smoothstep(0.18, 0.82, vSeed));
+              col = mix(col, vec3(0.96, 0.98, 1.0), vHighlight * 0.45) + vScarCol * 0.65;
+              gl_FragColor = vec4(col * alpha * (0.55 + vHighlight * 0.65), alpha);
+            }
+          `;
+          scenes.particles.add(new THREE.Points(
+            pGeo,
+            new THREE.ShaderMaterial({
+              vertexShader: pVert,
+              fragmentShader: pFrag,
+              uniforms: uniformsShared,
+              transparent: true,
+              depthWrite: false,
+              blending: THREE.AdditiveBlending
+            })
+          ));
+
+          // --- MODE 4: BANDS (Kinetic diagonal chromatic contour interference + scars) ---
+          const bandsFrag = `
+            precision highp float;
+            varying vec2 vUv;
+            uniform float uTime;
+            uniform float uFreeze;
+            uniform vec2 uRes;
+            uniform vec2 uPointer;
+            uniform vec2 uVel;
+            uniform vec3 uColA;
+            uniform vec3 uColB;
+            uniform float uFreq;
+            uniform float uEnergy;
+            uniform vec4 uShock0;
+            uniform vec4 uShock1;
+            uniform vec4 uShock2;
+            uniform vec4 uScars[6];
+            uniform vec3 uScarColors[6];
+
+            float hash(vec2 p) {
+              return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+            }
+            float shockWave(vec2 p, vec4 s, float aspect) {
+              if (s.w <= 0.001) return 0.0;
+              float age = uTime - s.z;
+              if (age < 0.0 || age > 2.5) return 0.0;
+              vec2 sp = vec2(s.x * aspect, s.y);
+              float d = length(p - sp);
+              return sin((d - age * 0.55) * 42.0) * exp(-pow((d - age * 0.55) * 9.0, 2.0)) * exp(-age * 1.35) * s.w;
+            }
+            ${scarGlsl2D}
+            float field(vec2 p, float t) {
+              float d1 = sin((p.x * 1.1 + p.y * 0.72) * (6.0 + uFreq * 2.2) + t * 0.85);
+              float d2 = cos((p.x * -0.58 + p.y * 1.25) * (4.2 + uFreq * 1.7) - t * 0.62);
+              float warp = sin(length(p - vec2(uPointer.x * (uRes.x / max(uRes.y, 1.0)), uPointer.y)) * 12.0 - t * 2.2);
+              return d1 * 0.55 + d2 * 0.45 + warp * 0.35;
+            }
+            void main() {
+              float aspect = uRes.x / max(uRes.y, 1.0);
+              vec2 p = vec2(vUv.x * aspect, vUv.y);
+              vec2 m = vec2(uPointer.x * aspect, uPointer.y);
+              float sw = shockWave(p, uShock0, aspect) + shockWave(p, uShock1, aspect) + shockWave(p, uShock2, aspect);
+
+              vec3 scarLight = vec3(0.0);
+              float scarWarpAmt = 0.0;
+              for (int i = 0; i < 6; i++) {
+                vec4 sc = evalScar2D(p, uScars[i], uScarColors[i], aspect, uTime);
+                scarLight += sc.rgb;
+                scarWarpAmt += sc.a;
+              }
+
+              float md = length(p - m);
+              float chromaAmt = (0.008 + exp(-md * 2.4) * 0.022 + abs(sw) * 0.028 + abs(scarWarpAmt) * 0.25) * (0.7 + uEnergy * 0.35);
+              vec2 rawDir = vec2(0.76, -0.64) + uVel * 2.5;
+              vec2 dir = rawDir / max(length(rawDir), 0.001);
+
+              float fR = field(p + dir * chromaAmt + sw * 0.02 + scarWarpAmt * 0.45, uTime);
+              float fG = field(p + sw * 0.02 + scarWarpAmt * 0.45, uTime);
+              float fB = field(p - dir * chromaAmt + sw * 0.02 + scarWarpAmt * 0.45, uTime);
+
+              float lineR = smoothstep(0.68, 0.96, sin(fR * 6.5));
+              float lineG = smoothstep(0.68, 0.96, sin(fG * 6.5));
+              float lineB = smoothstep(0.68, 0.96, sin(fB * 6.5));
+
+              // Printmaking diagonal halftone scan
+              float scan = 0.88 + 0.12 * sin((gl_FragCoord.x + gl_FragCoord.y) * 0.65);
+
+              vec3 base = vec3(0.024, 0.027, 0.039);
+              vec3 cA = uColA * lineR * 0.62;
+              vec3 cB = uColB * lineB * 0.62;
+              vec3 cW = vec3(0.88, 0.92, 0.96) * lineG * 0.22;
+
+              vec3 col = (base + (cA + cB + cW) * (0.45 + uEnergy * 0.48)) * scan;
+              col += scarLight * (0.9 + uFreeze * 0.2);
+              col += mix(uColA, uColB, 0.5) * abs(sw) * 0.55;
+
+              float asym = smoothstep(-0.1, 0.92, vUv.x);
+              col *= mix(0.45, 1.15, asym);
+              col += (hash(gl_FragCoord.xy + fract(uTime * 0.5)) - 0.5) * mix(0.022, 0.006, uFreeze);
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `;
+          scenes.bands = new THREE.Scene();
+          cameras.bands = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+          scenes.bands.add(new THREE.Mesh(
+            new THREE.PlaneGeometry(2, 2),
+            new THREE.ShaderMaterial({
+              vertexShader: quadVert,
+              fragmentShader: bandsFrag,
+              uniforms: uniformsShared,
+              depthWrite: false,
+              depthTest: false
+            })
+          ));
+
+          available = true;
+          renderOnce(0);
+          return true;
+        } catch (err) {
+          console.warn("WebGL unavailable, falling back to CSS atmosphere:", err);
+          document.body.classList.add("no-webgl");
+          available = false;
+          return false;
+        }
+      }
+
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        if (!available || !renderer) return;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(width, height, false);
+        uniformsShared.uRes.value.set(width, height);
+        const asp = width / Math.max(height, 1);
+        cameras.mesh.aspect = asp;
+        cameras.mesh.updateProjectionMatrix();
+        cameras.particles.aspect = asp;
+        cameras.particles.updateProjectionMatrix();
+        if (state.reducedMotion) renderOnce(0);
+      }
+
+      function triggerShock(nx, ny, strength = 1.0) {
+        shocks[shockCursor][0] = nx;
+        shocks[shockCursor][1] = 1.0 - ny;
+        shocks[shockCursor][2] = elapsed;
+        shocks[shockCursor][3] = strength;
+        shockCursor = (shockCursor + 1) % 3;
+        if (available && state.reducedMotion) {
+          uniformsShared.uShock0.value.set(shocks[0][0], shocks[0][1], shocks[0][2], shocks[0][3]);
+          uniformsShared.uShock1.value.set(shocks[1][0], shocks[1][1], shocks[1][2], shocks[1][3]);
+          uniformsShared.uShock2.value.set(shocks[2][0], shocks[2][1], shocks[2][2], shocks[2][3]);
+          renderOnce(0.15);
+        }
+      }
+
+      function imprintScar(nx, ny, proj) {
+        if (!proj || !scarVecs.length) return;
+        const p = proj.params;
+        const birth = state.reducedMotion ? elapsed - 0.85 : elapsed;
+        scarVecs[scarCursor].set(nx, ny, birth, p.scarKind);
+        // Slightly push color luminance so scars read vividly against carbon
+        const rgb = p.scarKind % 2 === 0 ? p.rgbA : p.rgbB;
+        scarColorVecs[scarCursor].set(rgb[0], rgb[1], rgb[2]);
+        scarCursor = (scarCursor + 1) % SCAR_COUNT;
+        if (available && state.reducedMotion) renderOnce(0);
+      }
+
+      function getActiveScarCount() {
+        let count = 0;
+        for (let i = 0; i < scarVecs.length; i++) {
+          const s = scarVecs[i];
+          if (s.w < -0.5) continue;
+          const age = elapsed - s.z;
+          if (age >= 0 && age <= SCAR_LIFE) count++;
+        }
+        return count;
+      }
+
+      function renderOnce(dt) {
+        if (!available || !renderer) return;
+
+        // Smooth click-to-freeze shader time while Spec Drawer is open
+        const freezeTarget = state.drawerOpen ? 1.0 : 0.0;
+        const freezeRate = state.reducedMotion ? 1.0 : Math.min(1, dt * 6.5);
+        curFreeze += (freezeTarget - curFreeze) * freezeRate;
+        if (Math.abs(freezeTarget - curFreeze) < 0.002) curFreeze = freezeTarget;
+
+        const speedFactor = state.reducedMotion ? 0.0 : curSpeed * (1.0 - curFreeze * 0.996);
+        if (curFreeze < 0.995) {
+          elapsed += Math.min(dt, 0.05) * speedFactor;
+        }
+
+        const lerpRate = state.reducedMotion ? 1.0 : Math.min(1, dt * 4.5);
+        for (let i = 0; i < 3; i++) {
+          curColA[i] += (state.targetColA[i] - curColA[i]) * lerpRate;
+          curColB[i] += (state.targetColB[i] - curColB[i]) * lerpRate;
+        }
+        curFreq += (state.targetFreq - curFreq) * lerpRate;
+        curSpeed += (state.targetSpeed - curSpeed) * lerpRate;
+        curEnergy += (state.targetEnergy - curEnergy) * lerpRate;
+        curMorphA += (state.targetMorphA - curMorphA) * lerpRate;
+        curMorphB += (state.targetMorphB - curMorphB) * lerpRate;
+
+        const targetPX = state.pointerX;
+        const targetPY = 1.0 - state.pointerY;
+        const prevPX = curPointerX;
+        const prevPY = curPointerY;
+        const pLerp = state.reducedMotion ? 1.0 : Math.min(1, dt * 8.0 * (1.0 - curFreeze * 0.88));
+        curPointerX += (targetPX - curPointerX) * pLerp;
+        curPointerY += (targetPY - curPointerY) * pLerp;
+        velX = (velX * 0.88 + (curPointerX - prevPX) * 1.4) * (1.0 - curFreeze * 0.25);
+        velY = (velY * 0.88 + (curPointerY - prevPY) * 1.4) * (1.0 - curFreeze * 0.25);
+
+        uniformsShared.uTime.value = elapsed;
+        uniformsShared.uFreeze.value = curFreeze;
+        uniformsShared.uPointer.value.set(curPointerX, curPointerY);
+        uniformsShared.uVel.value.set(velX, velY);
+        uniformsShared.uColA.value.setRGB(curColA[0], curColA[1], curColA[2]);
+        uniformsShared.uColB.value.setRGB(curColB[0], curColB[1], curColB[2]);
+        uniformsShared.uFreq.value = curFreq;
+        uniformsShared.uEnergy.value = curEnergy;
+        uniformsShared.uMorph.value.set(curMorphA, curMorphB);
+        uniformsShared.uShock0.value.set(shocks[0][0], shocks[0][1], shocks[0][2], shocks[0][3]);
+        uniformsShared.uShock1.value.set(shocks[1][0], shocks[1][1], shocks[1][2], shocks[1][3]);
+        uniformsShared.uShock2.value.set(shocks[2][0], shocks[2][1], shocks[2][2], shocks[2][3]);
+
+        // Gentle camera parallax for 3D modes (settles gently when frozen)
+        if (state.activeMode === "mesh") {
+          cameras.mesh.position.x = 0.8 + (curPointerX - 0.5) * 1.65;
+          cameras.mesh.position.y = 5.3 + (curPointerY - 0.5) * 0.9;
+          cameras.mesh.lookAt(0.2, -0.45, -2.2);
+        } else if (state.activeMode === "particles") {
+          cameras.particles.position.x = -1.35 + (curPointerX - 0.5) * 1.1;
+          cameras.particles.position.y = 0.35 + (curPointerY - 0.5) * 0.8;
+          cameras.particles.lookAt(0.85, 0, 0);
+        }
+
+        const sc = scenes[state.activeMode] || scenes.fluid;
+        const cam = cameras[state.activeMode] || cameras.fluid;
+        renderer.render(sc, cam);
+
+        if (els.readoutScars) {
+          const active = getActiveScarCount();
+          if (curFreeze > 0.2) {
+            els.readoutScars.textContent = "FROZEN · " + active + " / " + SCAR_COUNT + " SCARS";
+            els.readoutScars.classList.add("is-frozen");
+          } else {
+            els.readoutScars.textContent = "SCARS " + active + " / " + SCAR_COUNT;
+            els.readoutScars.classList.remove("is-frozen");
+          }
+        }
+      }
+
+      function tick(now) {
+        const dt = Math.max(0.001, (now - lastNow) * 0.001);
+        lastNow = now;
+        if (!state.reducedMotion) {
+          renderOnce(dt);
+          if (state.drawerOpen && state.drawerIdx >= 0 && state.filtered[state.drawerIdx]) {
+            drawGenerativePlate(els.drawerCanvas, state.filtered[state.drawerIdx], now * 0.001, {
+              mx: state.pointerX, my: state.pointerY
+            });
+          }
+        }
+        requestAnimationFrame(tick);
+      }
+
+      function start() {
+        init();
+        lastNow = performance.now();
+        requestAnimationFrame(tick);
+      }
+
+      return { start, resize, triggerShock, imprintScar, renderOnce, isAvailable: () => available };
+    })();
+
+    // =========================================================================
+    // 6. IMPRINT DECAYING GLSL SCAR AT ACTIVE ROW VIEWPORT POSITION
+    // =========================================================================
+    function imprintScarAtRow(rowEl, proj, force) {
+      if (!proj) return;
+      if (!force && state.lastScarProjectId === proj.id) return;
+      state.lastScarProjectId = proj.id;
+
+      let nx = 0.52;
+      let ny = 0.5;
+      if (rowEl) {
+        const rect = rowEl.getBoundingClientRect();
+        const cy = rect.top + rect.height * 0.5;
+        ny = Math.max(0.08, Math.min(0.92, 1.0 - cy / Math.max(window.innerHeight, 1)));
+        // Anchor horizontally at the row's viewport width with subtle deterministic spread
+        const hashOffset = (((proj.params.hash % 100) / 100) - 0.5) * 0.14;
+        const rowRightNorm = rect.right / Math.max(window.innerWidth, 1);
+        const anchorX = Math.min(0.76, Math.max(0.28, rowRightNorm * 0.68));
+        nx = Math.max(0.18, Math.min(0.84, anchorX + hashOffset));
+      }
+      shaderEngine.imprintScar(nx, ny, proj);
+    }
+
+    // =========================================================================
+    // 7. RENDER PROJECT INDEX + FILTER / SEARCH
+    // =========================================================================
+    function getFilteredList() {
+      const q = state.query.trim().toLowerCase();
+      return ALL_PROJECTS.filter((p) => {
+        if (state.filter !== "all" && p.kind !== state.filter) return false;
+        if (!q) return true;
+        return (
+          p.title.toLowerCase().includes(q) ||
+          p.desc.toLowerCase().includes(q) ||
+          p.via.toLowerCase().includes(q) ||
+          p.kindLabel.toLowerCase().includes(q) ||
+          p.id.toLowerCase().includes(q)
+        );
+      });
+    }
+
+    function renderList(animateRows) {
+      state.filtered = getFilteredList();
+      state.activeRowIdx = -1;
+      els.list.classList.remove("is-dimming");
+
+      if (!state.filtered.length) {
+        els.list.innerHTML = "";
+        els.emptyMsg.textContent = state.query
+          ? 'No builds match "' + state.query.trim() + '".'
+          : "No builds in this view.";
+        els.emptyState.classList.add("show");
+        return;
+      }
+
+      els.emptyState.classList.remove("show");
+      els.list.innerHTML = state.filtered.map((p, idx) => {
+        const num = String(idx + 1).padStart(2, "0");
+        return (
+          '<li class="proj-item">' +
+            '<button type="button" class="proj-row" data-idx="' + idx + '" aria-label="' + esc(p.title) + ', ' + esc(p.kindLabel) + ', ' + esc(p.params.scarName) + '">' +
+              '<span class="proj-idx"><span class="scar-pip" data-scar="' + p.params.scarKind + '" aria-hidden="true"></span>' + num + '</span>' +
+              '<span class="proj-title">' + esc(p.title) + '</span>' +
+              '<span class="proj-meta">' +
+                '<span class="proj-tag">' + esc(p.kindLabel) + '</span>' +
+                '<span class="proj-arrow" aria-hidden="true">&#8599;</span>' +
+              '</span>' +
+            '</button>' +
+          '</li>'
+        );
+      }).join("");
+
+      const rows = Array.from(els.list.querySelectorAll(".proj-row"));
+      rows.forEach((btn, idx) => {
+        btn.addEventListener("pointerenter", () => {
+          setActiveRow(idx, true);
+        });
+        btn.addEventListener("focus", () => {
+          setActiveRow(idx, !state.drawerOpen);
+        });
+        btn.addEventListener("click", () => {
+          openDrawer(idx, btn);
+        });
+      });
+
+      if (animateRows && window.gsap && !state.reducedMotion) {
+        gsap.fromTo(
+          rows.slice(0, 18),
+          { opacity: 0, y: 18 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.48,
+            stagger: 0.024,
+            ease: "power3.out",
+            clearProps: "opacity,transform"
+          }
+        );
+      }
+    }
+
+    function setActiveRow(idx, imprint) {
+      const rows = els.list.querySelectorAll(".proj-row");
+      if (idx < 0 || idx >= state.filtered.length) {
+        rows.forEach((r) => r.classList.remove("is-active"));
+        els.list.classList.remove("is-dimming");
+        state.activeRowIdx = -1;
+        state.lastScarProjectId = null;
+        setShaderTargetFromProject(null);
+        return;
+      }
+      state.activeRowIdx = idx;
+      rows.forEach((r, i) => r.classList.toggle("is-active", i === idx));
+      els.list.classList.add("is-dimming");
+      const proj = state.filtered[idx];
+      setShaderTargetFromProject(proj);
+      if (imprint && !state.drawerOpen) {
+        imprintScarAtRow(rows[idx], proj, false);
+      }
+      if (state.reducedMotion) shaderEngine.renderOnce(0);
+    }
+
+    els.list.addEventListener("pointerleave", () => {
+      if (!state.drawerOpen) {
+        setActiveRow(-1, false);
+      }
+    });
+
+    // Filter tabs
+    els.filterBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.dataset.filter;
+        if (state.filter === next) return;
+        state.filter = next;
+        els.filterBtns.forEach((b) => {
+          const isAct = b.dataset.filter === next;
+          b.classList.toggle("active", isAct);
+          b.setAttribute("aria-selected", String(isAct));
+        });
+        renderList(true);
+      });
+    });
+
+    // Search input
+    function syncSearchUI() {
+      els.searchWrap.classList.toggle("has-value", state.query.length > 0);
+    }
+    els.searchInput.addEventListener("input", () => {
+      state.query = els.searchInput.value;
+      syncSearchUI();
+      renderList(false);
+    });
+    els.searchClear.addEventListener("click", () => {
+      state.query = "";
+      els.searchInput.value = "";
+      syncSearchUI();
+      renderList(true);
+      els.searchInput.focus();
+    });
+    els.emptyReset.addEventListener("click", () => {
+      state.filter = "all";
+      state.query = "";
+      els.searchInput.value = "";
+      syncSearchUI();
+      els.filterBtns.forEach((b) => {
+        const isAct = b.dataset.filter === "all";
+        b.classList.toggle("active", isAct);
+        b.setAttribute("aria-selected", String(isAct));
+      });
+      renderList(true);
+    });
+
+    // =========================================================================
+    // 8. FLOATING BOTTOM DOCK: 4 GPU VISUALIZER MODES
+    // =========================================================================
+    function setMode(mode) {
+      if (!MODE_LABELS[mode] || state.activeMode === mode) return;
+      state.activeMode = mode;
+      els.dockBtns.forEach((b) => {
+        const isAct = b.dataset.mode === mode;
+        b.classList.toggle("active", isAct);
+        b.setAttribute("aria-pressed", String(isAct));
+      });
+      els.readoutMode.textContent = MODE_LABELS[mode];
+      shaderEngine.triggerShock(0.58, 0.48, 0.72);
+      if (state.reducedMotion) shaderEngine.renderOnce(0);
+    }
+    els.dockBtns.forEach((btn) => {
+      btn.addEventListener("click", () => setMode(btn.dataset.mode));
+    });
+
+    // =========================================================================
+    // 9. PROJECT SPEC DRAWER
+    // =========================================================================
+    function populateDrawer(idx) {
+      const len = state.filtered.length;
+      if (!len) return;
+      const safeIdx = ((idx % len) + len) % len;
+      state.drawerIdx = safeIdx;
+      const proj = state.filtered[safeIdx];
+      const prevProj = state.filtered[(safeIdx - 1 + len) % len];
+      const nextProj = state.filtered[(safeIdx + 1) % len];
+
+      els.drawerNum.textContent = String(safeIdx + 1).padStart(2, "0") + " / " + String(len).padStart(2, "0");
+      els.drawerCat.textContent = proj.kindLabel;
+      els.drawerTitle.textContent = proj.title;
+      els.drawerDesc.textContent = proj.desc;
+      els.drawerVia.textContent = proj.via;
+      els.drawerSeed.textContent = proj.params.hex;
+      els.drawerEngine.textContent = proj.params.artName;
+      els.drawerScar.textContent = proj.params.scarName;
+      els.drawerArtLabel.textContent = proj.params.artName + " · " + proj.params.scarName;
+      els.drawerOpen.href = proj.url;
+      els.drawerPrevTitle.textContent = prevProj.title;
+      els.drawerNextTitle.textContent = nextProj.title;
+
+      setShaderTargetFromProject(proj);
+      drawGenerativePlate(els.drawerCanvas, proj, performance.now() * 0.001, {
+        mx: state.pointerX, my: state.pointerY
+      });
+      if (state.reducedMotion) shaderEngine.renderOnce(0);
+    }
+
+    function openDrawer(idx, triggerEl) {
+      if (!state.filtered[idx]) return;
+      state.lastFocusedEl = triggerEl || document.activeElement;
+      // Ensure this project leaves its scar right before shader time freezes
+      const proj = state.filtered[idx];
+      imprintScarAtRow(triggerEl, proj, false);
+      state.drawerOpen = true;
+      populateDrawer(idx);
+      els.drawer.setAttribute("aria-hidden", "false");
+      els.drawerBackdrop.setAttribute("aria-hidden", "false");
+      els.drawer.classList.add("open");
+      els.drawerBackdrop.classList.add("open");
+      document.body.style.overflow = "hidden";
+
+      if (window.gsap && !state.reducedMotion) {
+        gsap.to(els.drawer, { x: 0, duration: 0.44, ease: "power3.out", overwrite: "auto" });
+        gsap.fromTo(
+          els.drawer.querySelectorAll(".drawer-poster, .drawer-title, .drawer-desc, .drawer-meta, .drawer-actions"),
+          { opacity: 0, y: 14 },
+          { opacity: 1, y: 0, duration: 0.36, stagger: 0.04, delay: 0.08, ease: "power3.out", clearProps: "opacity,transform" }
+        );
+      } else {
+        els.drawer.style.transform = "translateX(0)";
+      }
+      setTimeout(() => els.drawerClose.focus({ preventScroll: true }), 40);
+    }
+
+    function closeDrawer() {
+      if (!state.drawerOpen) return;
+      state.drawerOpen = false;
+      els.drawerBackdrop.classList.remove("open");
+      els.drawer.classList.remove("open");
+      els.drawer.setAttribute("aria-hidden", "true");
+      els.drawerBackdrop.setAttribute("aria-hidden", "true");
+      document.body.style.overflow = "";
+
+      if (window.gsap && !state.reducedMotion) {
+        gsap.to(els.drawer, { x: "100%", duration: 0.32, ease: "power2.in", overwrite: "auto" });
+      } else {
+        els.drawer.style.transform = "translateX(100%)";
+      }
+      if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === "function") {
+        state.lastFocusedEl.focus({ preventScroll: true });
+      }
+    }
+
+    els.drawerClose.addEventListener("click", closeDrawer);
+    els.drawerBackdrop.addEventListener("click", closeDrawer);
+    els.drawerPrev.addEventListener("click", () => populateDrawer(state.drawerIdx - 1));
+    els.drawerNext.addEventListener("click", () => populateDrawer(state.drawerIdx + 1));
+
+    els.drawerCopy.addEventListener("click", () => {
+      const proj = state.filtered[state.drawerIdx];
+      if (!proj) return;
+      const url = proj.url;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(
+          () => showToast("Copied URL"),
+          () => showToast("Copy failed")
+        );
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); showToast("Copied URL"); }
+        catch { showToast("Copy failed"); }
+        ta.remove();
+      }
+    });
+
+    // =========================================================================
+    // 10. INFO MODAL
+    // =========================================================================
+    function openInfo() {
+      state.infoOpen = true;
+      els.infoModal.classList.add("open");
+      els.infoModal.setAttribute("aria-hidden", "false");
+      els.infoClose.focus({ preventScroll: true });
+    }
+    function closeInfo() {
+      if (!state.infoOpen) return;
+      state.infoOpen = false;
+      els.infoModal.classList.remove("open");
+      els.infoModal.setAttribute("aria-hidden", "true");
+      els.infoBtn.focus({ preventScroll: true });
+    }
+    els.infoBtn.addEventListener("click", openInfo);
+    els.infoClose.addEventListener("click", closeInfo);
+    els.infoModal.addEventListener("click", (e) => {
+      if (e.target === els.infoModal) closeInfo();
+    });
+
+    // =========================================================================
+    // 11. POINTER TRACKING, SHOCKWAVE CLICKS & KEYBOARD NAVIGATION
+    // =========================================================================
+    function spawnRippleRing(x, y) {
+      if (state.reducedMotion) return;
+      const ring = document.createElement("div");
+      ring.className = "ripple-ring";
+      ring.style.left = x + "px";
+      ring.style.top = y + "px";
+      document.body.appendChild(ring);
+      if (window.gsap) {
+        gsap.to(ring, {
+          scale: 16,
+          opacity: 0,
+          duration: 0.9,
+          ease: "power2.out",
+          onComplete: () => ring.remove()
+        });
+      } else {
+        setTimeout(() => ring.remove(), 400);
+      }
+    }
+
+    window.addEventListener("pointermove", (e) => {
+      state.pointerX = e.clientX / Math.max(window.innerWidth, 1);
+      state.pointerY = e.clientY / Math.max(window.innerHeight, 1);
+      els.readoutCoords.textContent = state.pointerX.toFixed(2) + " / " + state.pointerY.toFixed(2);
+    }, { passive: true });
+
+    // Click empty background space to trigger an expanding GLSL shockwave ripple!
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("a, button, input, .dock, .drawer, .info-modal, .control-strip")) return;
+      const nx = e.clientX / Math.max(window.innerWidth, 1);
+      const ny = e.clientY / Math.max(window.innerHeight, 1);
+      shaderEngine.triggerShock(nx, ny, 1.0);
+      spawnRippleRing(e.clientX, e.clientY);
+    });
+
+    window.addEventListener("keydown", (e) => {
+      const inInput = document.activeElement === els.searchInput;
+
+      if (e.key === "Escape") {
+        if (state.infoOpen) { closeInfo(); return; }
+        if (state.drawerOpen) { closeDrawer(); return; }
+        if (inInput && state.query) {
+          state.query = "";
+          els.searchInput.value = "";
+          syncSearchUI();
+          renderList(true);
+          return;
+        }
+        if (inInput) { els.searchInput.blur(); return; }
+        return;
+      }
+
+      if (state.infoOpen) return;
+
+      if (state.drawerOpen) {
+        if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+          e.preventDefault();
+          populateDrawer(state.drawerIdx - 1);
+        } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+          e.preventDefault();
+          populateDrawer(state.drawerIdx + 1);
+        }
+        return;
+      }
+
+      if (e.key === "/" && !inInput && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        els.searchInput.focus();
+        els.searchInput.select();
+        return;
+      }
+
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (!state.filtered.length) return;
+        e.preventDefault();
+        if (inInput) els.searchInput.blur();
+        const delta = e.key === "ArrowDown" ? 1 : -1;
+        const nextIdx = state.activeRowIdx < 0
+          ? (delta > 0 ? 0 : state.filtered.length - 1)
+          : (state.activeRowIdx + delta + state.filtered.length) % state.filtered.length;
+        const rowEl = els.list.querySelector('.proj-row[data-idx="' + nextIdx + '"]');
+        if (rowEl) {
+          rowEl.scrollIntoView({ block: "nearest", behavior: state.reducedMotion ? "auto" : "smooth" });
+          rowEl.focus({ preventScroll: true });
+        }
+        setActiveRow(nextIdx, true);
+        return;
+      }
+
+      if (e.key === "Enter" && !inInput && state.activeRowIdx >= 0 && document.activeElement === document.body) {
+        e.preventDefault();
+        openDrawer(state.activeRowIdx, els.list.querySelector('.proj-row[data-idx="' + state.activeRowIdx + '"]'));
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      shaderEngine.resize();
+      if (state.drawerOpen && state.drawerIdx >= 0 && state.filtered[state.drawerIdx]) {
+        drawGenerativePlate(els.drawerCanvas, state.filtered[state.drawerIdx], performance.now() * 0.001);
+      }
+    }, { passive: true });
+
+    // =========================================================================
+    // 12. BOOT & GSAP matchMedia ENTRANCE CHOREOGRAPHY
+    // =========================================================================
+    renderList(false);
+    shaderEngine.start();
+
+    if (window.gsap) {
+      if (window.SplitText) gsap.registerPlugin(SplitText);
+      const mm = gsap.matchMedia();
+
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        state.reducedMotion = false;
+        gsap.set(els.drawer, { x: "100%" });
+
+        if (window.SplitText) {
+          try {
+            const split = new SplitText(els.heroTitle, { type: "lines,chars", linesClass: "line-wrap" });
+            gsap.from(split.chars, {
+              yPercent: 110,
+              opacity: 0,
+              duration: 0.72,
+              stagger: 0.022,
+              ease: "power4.out",
+              clearProps: "transform,opacity"
+            });
+          } catch (_) {
+            gsap.from(els.heroTitle, { y: 24, opacity: 0, duration: 0.7, ease: "power3.out" });
+          }
+        } else {
+          gsap.from(els.heroTitle, { y: 24, opacity: 0, duration: 0.7, ease: "power3.out" });
+        }
+
+        gsap.from([els.heroEyebrow, ".hero-sub", ".control-strip"], {
+          y: 16,
+          opacity: 0,
+          duration: 0.6,
+          stagger: 0.08,
+          delay: 0.14,
+          ease: "power3.out",
+          clearProps: "transform,opacity"
+        });
+
+        gsap.from(".proj-row", {
+          y: 20,
+          opacity: 0,
+          duration: 0.55,
+          stagger: { each: 0.022, from: "start" },
+          delay: 0.24,
+          ease: "power3.out",
+          clearProps: "transform,opacity"
+        });
+
+        gsap.from(".dock", {
+          y: 28,
+          opacity: 0,
+          duration: 0.55,
+          delay: 0.35,
+          ease: "power3.out",
+          clearProps: "transform,opacity"
+        });
+      });
+
+      mm.add("(prefers-reduced-motion: reduce)", () => {
+        state.reducedMotion = true;
+        gsap.set(els.drawer, { x: "100%" });
+        shaderEngine.renderOnce(0);
+      });
+    } else {
+      els.drawer.style.transform = "translateX(100%)";
+    }
+  })();
+  </script>
+</body>
+</html>
